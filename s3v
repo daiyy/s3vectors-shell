@@ -1,0 +1,92 @@
+#!/usr/bin/env bash
+#
+# s3v - S3 Vectors Shell Tools
+# 主入口脚本：source lib 模块、解析全局参数并路由到对应子命令
+#
+
+set -euo pipefail
+
+# 确定脚本所在目录
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# Source 公共模块
+source "${SCRIPT_DIR}/lib/common.sh"
+source "${SCRIPT_DIR}/lib/auth.sh"
+source "${SCRIPT_DIR}/lib/api.sh"
+
+# 版本号
+S3V_VERSION="0.1.0"
+
+# 顶层帮助信息
+show_help() {
+  cat <<EOF
+s3v - S3 Vectors Shell Tools (v${S3V_VERSION})
+
+Usage: s3v <command> <action> [options]
+
+Commands:
+  bucket    Manage vector buckets (create, list, get, delete)
+  index     Manage vector indexes (create, list, get, delete)
+  vector    Manage vector data (put, get, delete, list)
+  query     Query vectors by similarity
+
+Global Options:
+  --region <region>    AWS region to use
+  --profile <profile>  AWS CLI profile to use
+  --output <format>    Output format: json or text (default: text)
+  --verbose            Enable verbose/debug output
+  --help               Show this help message
+
+Examples:
+  s3v bucket create --name my-bucket
+  s3v index create --bucket my-bucket --name my-index --dimension 384
+  s3v vector put --bucket my-bucket --index my-index --key doc-001 --data '[0.1,0.2,0.3]'
+  s3v query --bucket my-bucket --index my-index --vector '[0.1,0.2,0.3]' --top-k 10
+
+Run 's3v <command> --help' for more information on a specific command.
+EOF
+}
+
+# 解析全局参数
+parse_global_args "$@"
+set -- "${S3V_REMAINING_ARGS[@]+${S3V_REMAINING_ARGS[@]}}"
+
+# 无参数时显示帮助
+if [[ $# -eq 0 ]]; then
+  show_help
+  exit 0
+fi
+
+# 提取子命令
+COMMAND="$1"
+shift
+
+# 路由到对应子命令
+case "$COMMAND" in
+  --help|-h|help)
+    show_help
+    exit 0
+    ;;
+  bucket)
+    source "${SCRIPT_DIR}/commands/bucket.sh"
+    cmd_bucket "$@"
+    ;;
+  index)
+    source "${SCRIPT_DIR}/commands/index.sh"
+    cmd_index "$@"
+    ;;
+  vector)
+    source "${SCRIPT_DIR}/commands/vector.sh"
+    cmd_vector "$@"
+    ;;
+  query)
+    source "${SCRIPT_DIR}/commands/query.sh"
+    cmd_query "$@"
+    ;;
+  *)
+    print_error "Unknown command: ${COMMAND}"
+    echo "" >&2
+    show_help >&2
+    exit 1
+    ;;
+esac

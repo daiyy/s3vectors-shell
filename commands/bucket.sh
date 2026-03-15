@@ -1,0 +1,275 @@
+#!/usr/bin/env bash
+# commands/bucket.sh - bucket 子命令实现
+
+# 顶层 bucket 帮助信息
+show_bucket_help() {
+  cat <<EOF
+Usage: s3v bucket <action> [options]
+
+Actions:
+  create    Create a vector bucket
+  list      List all vector buckets
+  get       Get vector bucket details
+  delete    Delete a vector bucket
+
+Run 's3v bucket <action> --help' for more information.
+EOF
+}
+
+# bucket create 帮助信息
+show_bucket_create_help() {
+  cat <<EOF
+Usage: s3v bucket create --name <bucket-name>
+
+Create a new vector bucket.
+
+Parameters:
+  --name <bucket-name>    Name of the vector bucket to create (required)
+
+Example:
+  s3v bucket create --name my-vector-bucket
+EOF
+}
+
+# bucket list 帮助信息
+show_bucket_list_help() {
+  cat <<EOF
+Usage: s3v bucket list
+
+List all vector buckets in the current account.
+
+Parameters:
+  None
+
+Example:
+  s3v bucket list
+EOF
+}
+
+# bucket get 帮助信息
+show_bucket_get_help() {
+  cat <<EOF
+Usage: s3v bucket get --name <bucket-name>
+
+Get details of a vector bucket.
+
+Parameters:
+  --name <bucket-name>    Name of the vector bucket (required)
+
+Example:
+  s3v bucket get --name my-vector-bucket
+EOF
+}
+
+# bucket delete 帮助信息
+show_bucket_delete_help() {
+  cat <<EOF
+Usage: s3v bucket delete --name <bucket-name>
+
+Delete a vector bucket.
+
+Parameters:
+  --name <bucket-name>    Name of the vector bucket to delete (required)
+
+Example:
+  s3v bucket delete --name my-vector-bucket
+EOF
+}
+
+# cmd_bucket_create(name): 创建向量桶
+cmd_bucket_create() {
+  local name=""
+
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --name)
+        name="$2"
+        shift 2
+        ;;
+      --help|-h)
+        show_bucket_create_help
+        return 0
+        ;;
+      *)
+        print_error "Unknown option: $1"
+        show_bucket_create_help >&2
+        return 1
+        ;;
+    esac
+  done
+
+  if ! validate_required_args "--name" "$name"; then
+    echo "Usage: s3v bucket create --name <bucket-name>" >&2
+    return 1
+  fi
+
+  local body
+  body=$(printf '{"vectorBucketName":"%s"}' "$name")
+
+  local response
+  response=$(api_call "POST" "/buckets" "$body")
+
+  if [[ "$S3V_OUTPUT" == "json" ]]; then
+    format_output "$response"
+  else
+    local bucket_name bucket_arn creation_date
+    bucket_name=$(echo "$response" | jq -r '.vectorBucketName // empty')
+    bucket_arn=$(echo "$response" | jq -r '.vectorBucketArn // empty')
+    creation_date=$(echo "$response" | jq -r '.creationDate // empty')
+
+    echo "Vector Bucket: ${bucket_name}"
+    [[ -n "$bucket_arn" ]] && echo "  ARN: ${bucket_arn}"
+    [[ -n "$creation_date" ]] && echo "  Created: ${creation_date}"
+  fi
+}
+
+# cmd_bucket_list(): 列出所有向量桶
+cmd_bucket_list() {
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --help|-h)
+        show_bucket_list_help
+        return 0
+        ;;
+      *)
+        print_error "Unknown option: $1"
+        show_bucket_list_help >&2
+        return 1
+        ;;
+    esac
+  done
+
+  local response
+  response=$(api_call "GET" "/buckets")
+
+  if [[ "$S3V_OUTPUT" == "json" ]]; then
+    format_output "$response"
+  else
+    local count
+    count=$(echo "$response" | jq -r '.vectorBuckets | length')
+
+    if [[ "$count" -eq 0 ]]; then
+      echo "No vector buckets found."
+      return 0
+    fi
+
+    echo "Vector Buckets:"
+    local i
+    for ((i = 0; i < count; i++)); do
+      local bucket_name creation_date
+      bucket_name=$(echo "$response" | jq -r ".vectorBuckets[$i].vectorBucketName")
+      creation_date=$(echo "$response" | jq -r ".vectorBuckets[$i].creationDate // empty")
+
+      echo "  - ${bucket_name}"
+      [[ -n "$creation_date" ]] && echo "    Created: ${creation_date}"
+    done
+  fi
+}
+
+# cmd_bucket_get(name): 获取向量桶详情
+cmd_bucket_get() {
+  local name=""
+
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --name)
+        name="$2"
+        shift 2
+        ;;
+      --help|-h)
+        show_bucket_get_help
+        return 0
+        ;;
+      *)
+        print_error "Unknown option: $1"
+        show_bucket_get_help >&2
+        return 1
+        ;;
+    esac
+  done
+
+  if ! validate_required_args "--name" "$name"; then
+    echo "Usage: s3v bucket get --name <bucket-name>" >&2
+    return 1
+  fi
+
+  local response
+  response=$(api_call "GET" "/buckets/${name}")
+
+  if [[ "$S3V_OUTPUT" == "json" ]]; then
+    format_output "$response"
+  else
+    local bucket_name bucket_arn creation_date
+    bucket_name=$(echo "$response" | jq -r '.vectorBucketName // empty')
+    bucket_arn=$(echo "$response" | jq -r '.vectorBucketArn // empty')
+    creation_date=$(echo "$response" | jq -r '.creationDate // empty')
+
+    echo "Vector Bucket: ${bucket_name}"
+    [[ -n "$bucket_arn" ]] && echo "  ARN: ${bucket_arn}"
+    [[ -n "$creation_date" ]] && echo "  Created: ${creation_date}"
+  fi
+}
+
+# cmd_bucket_delete(name): 删除向量桶
+cmd_bucket_delete() {
+  local name=""
+
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --name)
+        name="$2"
+        shift 2
+        ;;
+      --help|-h)
+        show_bucket_delete_help
+        return 0
+        ;;
+      *)
+        print_error "Unknown option: $1"
+        show_bucket_delete_help >&2
+        return 1
+        ;;
+    esac
+  done
+
+  if ! validate_required_args "--name" "$name"; then
+    echo "Usage: s3v bucket delete --name <bucket-name>" >&2
+    return 1
+  fi
+
+  api_call "DELETE" "/buckets/${name}" > /dev/null
+
+  echo "Vector bucket '${name}' deleted successfully."
+}
+
+# cmd_bucket(): bucket 子命令入口，解析 action 并路由
+cmd_bucket() {
+  if [[ $# -eq 0 ]] || [[ "$1" == "--help" ]] || [[ "$1" == "-h" ]]; then
+    show_bucket_help
+    return 0
+  fi
+
+  local action="$1"
+  shift
+
+  case "$action" in
+    create)
+      cmd_bucket_create "$@"
+      ;;
+    list)
+      cmd_bucket_list "$@"
+      ;;
+    get)
+      cmd_bucket_get "$@"
+      ;;
+    delete)
+      cmd_bucket_delete "$@"
+      ;;
+    *)
+      print_error "Unknown bucket action: ${action}"
+      echo "" >&2
+      show_bucket_help >&2
+      return 1
+      ;;
+  esac
+}

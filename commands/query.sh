@@ -13,6 +13,12 @@ Parameters:
   --index <index-name>      Name of the vector index (required)
   --vector <vector-json>    Query vector data as JSON array (required)
   --top-k <n>               Number of results to return (default: 10)
+Optional Parameters:
+  --filter <filter-json>    Metadata filter expression in json
+  --return-data             Include vector data of each vector in response
+  --return-metadata         Include metadata associated of each vector in response
+Metadata Filtering: 
+  See: https://docs.aws.amazon.com/AmazonS3/latest/userguide/s3-vectors-metadata-filtering.html
 
 Example:
   s3v query --bucket my-bucket --index my-index --vector '[0.1,0.2,0.3]' --top-k 5
@@ -26,7 +32,9 @@ cmd_query() {
     return 0
   fi
 
-  local bucket="" index="" vector="" top_k="10"
+  local bucket="" index="" vector="" top_k=""
+  # optional
+  local filter="" return_data="" return_metadata=""
 
   while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -34,6 +42,25 @@ cmd_query() {
       --index) index="$2"; shift 2 ;;
       --vector) vector="$2"; shift 2 ;;
       --top-k) top_k="$2"; shift 2 ;;
+      --filter) filter="$2"; shift 2 ;;
+      --return-data)
+        if [[ -z "${2+x}" || "$2" == --* ]]; then # last params or flag style params
+	  return_data=true; shift 1
+        elif [[ -n "$2" && "$2" == "true" ]]; then
+	  return_data=true; shift 2
+        elif [[ -n "$2" ]]; then
+	  return_data="$2"; shift 2
+	fi
+	;;
+      --return-metadata)
+        if [[ -z "${2+x}" || "$2" == --* ]]; then # last params or flag style params
+	  return_metadata=true; shift 1
+        elif [[ -n "$2" && "$2" == "true" ]]; then
+	  return_metadata=true; shift 2
+        elif [[ -n "$2" ]]; then
+	  return_metadata="$2"; shift 2
+	fi
+	;;
       --help|-h) show_query_help; return 0 ;;
       *)
         print_error "Unknown option: $1"
@@ -44,24 +71,31 @@ cmd_query() {
   done
 
   if ! validate_required_args "--bucket" "$bucket"; then
-    echo "Usage: s3v query --bucket <bucket-name> --index <index-name> --vector <vector-json>" >&2
+    echo "Usage: s3v query --bucket <bucket-name> --index <index-name> --vector <vector-json> --top-k <n>" >&2
     return 1
   fi
   if ! validate_required_args "--index" "$index"; then
-    echo "Usage: s3v query --bucket <bucket-name> --index <index-name> --vector <vector-json>" >&2
+    echo "Usage: s3v query --bucket <bucket-name> --index <index-name> --vector <vector-json> --top-k <n>" >&2
     return 1
   fi
   if ! validate_required_args "--vector" "$vector"; then
-    echo "Usage: s3v query --bucket <bucket-name> --index <index-name> --vector <vector-json>" >&2
+    echo "Usage: s3v query --bucket <bucket-name> --index <index-name> --vector <vector-json> --top-k <n>" >&2
+    return 1
+  fi
+  if ! validate_required_args "--top-k" "$top_k"; then
+    echo "Usage: s3v query --bucket <bucket-name> --index <index-name> --vector <vector-json> --top-k <n>" >&2
     return 1
   fi
 
-  local body
-  body=$(jq -n --argjson v "$vector" --argjson k "$top_k" \
-    '{"queryVector":{"float32":$v},"topK":$k}')
+  local body='{"vectorBucketName":"'${bucket}'","indexName":"'${index}'"'
+  body+=',"queryVector":{"float32": '${vector}'},"topK":'$top_k
+  [[ -n "$filter" ]]           && body+=',"filter":'${filter}
+  [[ -n "$return_data" ]]      && body+=',"returnData":'${return_data}
+  [[ -n "$return_metadata" ]]  && body+=',"returnMetadata":'${return_metadata}
+  body+="}"
 
   local response
-  response=$(api_call "POST" "/buckets/${bucket}/indexes/${index}/query" "$body")
+  response=$(api_call "POST" "/QueryVectors" "$body")
 
   if [[ "$S3V_OUTPUT" == "json" ]]; then
     format_output "$response"
@@ -77,13 +111,13 @@ cmd_query() {
     echo "Query Results (${count} matches):"
     local i
     for ((i = 0; i < count; i++)); do
-      local vec_key vec_score vec_metadata
+      local vec_key vec_distance vec_metadata
       vec_key=$(echo "$response" | jq -r ".vectors[$i].key")
-      vec_score=$(echo "$response" | jq -r ".vectors[$i].score")
+      vec_distance=$(echo "$response" | jq -r ".vectors[$i].distance")
       vec_metadata=$(echo "$response" | jq -r ".vectors[$i].metadata // empty")
 
       echo "  - Key: ${vec_key}"
-      echo "    Score: ${vec_score}"
+      echo "    Distance: ${vec_distance}"
       if [[ -n "$vec_metadata" && "$vec_metadata" != "null" ]]; then
         echo "    Metadata: ${vec_metadata}"
       fi

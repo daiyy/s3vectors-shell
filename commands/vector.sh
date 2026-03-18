@@ -8,6 +8,7 @@ Usage: s3v vector <action> [options]
 
 Actions:
   put       Put a vector into an index
+  put-batch Put vectors batch into an index
   get       Get a vector from an index
   delete    Delete a vector from an index
   list      List all vectors in an index
@@ -28,27 +29,59 @@ Parameters:
   --index <index-name>         Name of the vector index (required)
   --key <key>                  Vector key identifier (required)
   --data <vector-json>         Vector data as JSON array (required)
-  --metadata <metadata-json>   Optional metadata as JSON object
+Optional Parameters:
+  --metadata <metadata-json>   Metadata as JSON object
 
 Example:
   s3v vector put --bucket my-bucket --index my-index --key doc-001 --data '[0.1,0.2,0.3]' --metadata '{"title":"example"}'
 EOF
 }
 
+# vector put-batch 帮助信息
+show_vector_put_batch_help() {
+  cat <<EOF
+Usage: s3v vector put-batch --bucket <bucket-name> --index <index-name> [--file <json-file>]
+
+Put vectors from json file or stdin into an index.
+
+Parameters:
+  --bucket <bucket-name>       Name of the vector bucket (required)
+  --index <index-name>         Name of the vector index (required)
+Optional Parameters:
+  --file <json-file>           Vectors array in json format
+Vectors format:
+[ 
+  { 
+    "data": { ... },
+    "key": "string",
+    "metadata": JSON value
+  }
+]
+
+Example:
+  cat vectors.json | s3v vector put-batch --bucket my-bucket --index my-index
+   --- or ---   
+  s3v vector put-batch --bucket my-bucket --index my-index --file vectors.json
+EOF
+}
+
 # vector get 帮助信息
 show_vector_get_help() {
   cat <<EOF
-Usage: s3v vector get --bucket <bucket-name> --index <index-name> --key <key>
+Usage: s3v vector get --bucket <bucket-name> --index <index-name> --keys <keys>
 
 Get a vector from an index.
 
 Parameters:
   --bucket <bucket-name>    Name of the vector bucket (required)
   --index <index-name>      Name of the vector index (required)
-  --key <key>               Vector key identifier (required)
+  --keys <keys>             Vector keys identifier delimited by comma (required)
+Optional Parameters:
+  --return-data             Include vector data of each vector in response
+  --return-metadata         Include metadata associated of each vector in response
 
 Example:
-  s3v vector get --bucket my-bucket --index my-index --key doc-001
+  s3v vector get --bucket my-bucket --index my-index --keys doc-001,doc-002
 EOF
 }
 
@@ -62,7 +95,7 @@ Delete a vector from an index.
 Parameters:
   --bucket <bucket-name>    Name of the vector bucket (required)
   --index <index-name>      Name of the vector index (required)
-  --key <key>               Vector key identifier (required)
+  --keys <keys>             Vector keys identifier delimited by comma (required)
 
 Example:
   s3v vector delete --bucket my-bucket --index my-index --key doc-001
@@ -79,6 +112,15 @@ List all vectors in an index.
 Parameters:
   --bucket <bucket-name>    Name of the vector bucket (required)
   --index <index-name>      Name of the vector index (required)
+Optional Parameters:
+  --max-results <max-results>    The maximum number of items to be returned in the response
+  --next-token <next-token>      The previous pagination token
+  --return-data                  Include vector data of each vector in response
+  --return-metadata              Include metadata associated of each vector in response
+  --segment-count <seg-count>    Total number of vector segments of parallel ListVectors operation
+                                   Minimum value of 1. Maximum value of 16.
+  --segment-index <seg-index>    Index of the segment for current request of parallel ListVectors operation
+                                   Minimum value of 0. Maximum value of 15
 
 Example:
   s3v vector list --bucket my-bucket --index my-index
@@ -122,17 +164,15 @@ cmd_vector_put() {
     return 1
   fi
 
-  local body
+  local vector='[{"key":"'${key}'","data":{"float32":'$data"}"
   if [[ -n "$metadata" ]]; then
-    body=$(jq -n --arg k "$key" --argjson d "$data" --argjson m "$metadata" \
-      '{"key":$k,"data":{"float32":$d},"metadata":$m}')
-  else
-    body=$(jq -n --arg k "$key" --argjson d "$data" \
-      '{"key":$k,"data":{"float32":$d}}')
+    vector+=',"metadata":'${metadata}
   fi
+  vector+="}]"
+  local body='{"vectorBucketName":"'${bucket}'","indexName":"'${index}'","vectors":'${vector}'}'
 
   local response
-  response=$(api_call "PUT" "/buckets/${bucket}/indexes/${index}/vectors" "$body")
+  response=$(api_call "POST" "/PutVectors" "$body")
 
   if [[ "$S3V_OUTPUT" == "json" ]]; then
     format_output "$response"
@@ -141,15 +181,83 @@ cmd_vector_put() {
   fi
 }
 
-# cmd_vector_get(): 获取向量
-cmd_vector_get() {
-  local bucket="" index="" key=""
+# cmd_vector_put_batch(): 批量写入向量
+cmd_vector_put_batch() {
+  local bucket="" index="" json_file=""
 
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --bucket) bucket="$2"; shift 2 ;;
       --index) index="$2"; shift 2 ;;
-      --key) key="$2"; shift 2 ;;
+      --file) json_file="$2"; shift 2 ;;
+      --help|-h) show_vector_put_batch_help; return 0 ;;
+      *)
+        print_error "Unknown option: $1"
+        show_vector_put_batch_help >&2
+        return 1
+        ;;
+    esac
+  done
+
+  if ! validate_required_args "--bucket" "$bucket"; then
+    echo "Usage: s3v vector put-batch --bucket <bucket-name> --index <index-name> [--file <json-file> | stdin]" >&2
+    return 1
+  fi
+  if ! validate_required_args "--index" "$index"; then
+    echo "Usage: s3v vector put-batch --bucket <bucket-name> --index <index-name> [--file <json-file> | stdin]" >&2
+    return 1
+  fi
+
+  local vectors
+  if [[ -f "$json_file" ]]; then
+    vectors=$(cat "$json_file")
+  elif [[ -p /dev/stdin ]]; then
+    vectors=$(cat)
+  else
+    echo "Usage: s3v vector put-batch --bucket <bucket-name> --index <index-name> [--file <json-file> | stdin]" >&2
+    return 1
+  fi
+  local body='{"vectorBucketName":"'${bucket}'","indexName":"'${index}'","vectors":'${vectors}'}'
+
+  local response
+  response=$(api_call "POST" "/PutVectors" "$body")
+
+  if [[ "$S3V_OUTPUT" == "json" ]]; then
+    format_output "$response"
+  else
+    echo "Vectors put successfully into index '${index}'."
+  fi
+}
+
+# cmd_vector_get(): 获取向量
+cmd_vector_get() {
+  local bucket="" index="" keys=""
+  # optional
+  local return_data="" return_metadata=""
+
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --bucket) bucket="$2"; shift 2 ;;
+      --index) index="$2"; shift 2 ;;
+      --keys) keys="$2"; shift 2 ;;
+      --return-data)
+        if [[ -z "${2+x}" || "$2" == --* ]]; then # last params or flag style params
+	  return_data=true; shift 1
+        elif [[ -n "$2" && "$2" == "true" ]]; then
+	  return_data=true; shift 2
+        elif [[ -n "$2" ]]; then
+	  return_data="$2"; shift 2
+	fi
+	;;
+      --return-metadata)
+        if [[ -z "${2+x}" || "$2" == --* ]]; then # last params or flag style params
+	  return_metadata=true; shift 1
+        elif [[ -n "$2" && "$2" == "true" ]]; then
+	  return_metadata=true; shift 2
+        elif [[ -n "$2" ]]; then
+	  return_metadata="$2"; shift 2
+	fi
+	;;
       --help|-h) show_vector_get_help; return 0 ;;
       *)
         print_error "Unknown option: $1"
@@ -160,20 +268,27 @@ cmd_vector_get() {
   done
 
   if ! validate_required_args "--bucket" "$bucket"; then
-    echo "Usage: s3v vector get --bucket <bucket-name> --index <index-name> --key <key>" >&2
+    echo "Usage: s3v vector get --bucket <bucket-name> --index <index-name> --keys <keys>" >&2
     return 1
   fi
   if ! validate_required_args "--index" "$index"; then
-    echo "Usage: s3v vector get --bucket <bucket-name> --index <index-name> --key <key>" >&2
+    echo "Usage: s3v vector get --bucket <bucket-name> --index <index-name> --keys <keys>" >&2
     return 1
   fi
-  if ! validate_required_args "--key" "$key"; then
-    echo "Usage: s3v vector get --bucket <bucket-name> --index <index-name> --key <key>" >&2
+  if ! validate_required_args "--keys" "$keys"; then
+    echo "Usage: s3v vector get --bucket <bucket-name> --index <index-name> --keys <keys>" >&2
     return 1
   fi
 
+  local keys_array="[\"$(echo $keys | sed 's/,/","/g')\"]"
+
+  local body='{"vectorBucketName":"'${bucket}'","indexName":"'${index}'","keys":'${keys_array}
+  [[ -n "$return_data" ]]      && body+=',"returnData":'${return_data}
+  [[ -n "$return_metadata" ]]  && body+=',"returnMetadata":'${return_metadata}
+  body+="}"
+
   local response
-  response=$(api_call "GET" "/buckets/${bucket}/indexes/${index}/vectors/${key}")
+  response=$(api_call "POST" "/GetVectors" "$body")
 
   if [[ "$S3V_OUTPUT" == "json" ]]; then
     format_output "$response"
@@ -193,13 +308,13 @@ cmd_vector_get() {
 
 # cmd_vector_delete(): 删除向量
 cmd_vector_delete() {
-  local bucket="" index="" key=""
+  local bucket="" index="" keys=""
 
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --bucket) bucket="$2"; shift 2 ;;
       --index) index="$2"; shift 2 ;;
-      --key) key="$2"; shift 2 ;;
+      --keys) keys="$2"; shift 2 ;;
       --help|-h) show_vector_delete_help; return 0 ;;
       *)
         print_error "Unknown option: $1"
@@ -210,31 +325,59 @@ cmd_vector_delete() {
   done
 
   if ! validate_required_args "--bucket" "$bucket"; then
-    echo "Usage: s3v vector delete --bucket <bucket-name> --index <index-name> --key <key>" >&2
+    echo "Usage: s3v vector delete --bucket <bucket-name> --index <index-name> --keys <keys>" >&2
     return 1
   fi
   if ! validate_required_args "--index" "$index"; then
-    echo "Usage: s3v vector delete --bucket <bucket-name> --index <index-name> --key <key>" >&2
+    echo "Usage: s3v vector delete --bucket <bucket-name> --index <index-name> --keys <keys>" >&2
     return 1
   fi
-  if ! validate_required_args "--key" "$key"; then
-    echo "Usage: s3v vector delete --bucket <bucket-name> --index <index-name> --key <key>" >&2
+  if ! validate_required_args "--keys" "$keys"; then
+    echo "Usage: s3v vector delete --bucket <bucket-name> --index <index-name> --keys <keys>" >&2
     return 1
   fi
 
-  api_call "DELETE" "/buckets/${bucket}/indexes/${index}/vectors/${key}" > /dev/null
+  keys_array="[\"$(echo $keys | sed 's/,/","/g')\"]"
 
-  echo "Vector '${key}' deleted successfully from index '${index}'."
+  local body='{"vectorBucketName":"'${bucket}'","indexName":"'${index}'","keys":'${keys_array}'}'
+
+  api_call "POST" "/DeleteVectors" "$body" > /dev/null
+
+  echo "Vector '${keys}' deleted successfully from index '${index}'."
 }
 
 # cmd_vector_list(): 列出向量
 cmd_vector_list() {
   local bucket="" index=""
+  # optional
+  local max_results="" next_token="" return_data="" return_metadata="" segment_count="" segment_index=""
 
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --bucket) bucket="$2"; shift 2 ;;
       --index) index="$2"; shift 2 ;;
+      --max-results) max_results="$2"; shift 2 ;;
+      --next-token) next_token="$2"; shift 2 ;;
+      --return-data)
+        if [[ -z "${2+x}" || "$2" == --* ]]; then # last params or flag style params
+	  return_data=true; shift 1
+        elif [[ -n "$2" && "$2" == "true" ]]; then
+	  return_data=true; shift 2
+        elif [[ -n "$2" ]]; then
+	  return_data="$2"; shift 2
+	fi
+	;;
+      --return-metadata)
+        if [[ -z "${2+x}" || "$2" == --* ]]; then # last params or flag style params
+	  return_metadata=true; shift 1
+        elif [[ -n "$2" && "$2" == "true" ]]; then
+	  return_metadata=true; shift 2
+        elif [[ -n "$2" ]]; then
+	  return_metadata="$2"; shift 2
+	fi
+	;;
+      --segment-count) segment_count="$2"; shift 2 ;;
+      --segment-index) segment_index="$2"; shift 2 ;;
       --help|-h) show_vector_list_help; return 0 ;;
       *)
         print_error "Unknown option: $1"
@@ -253,8 +396,17 @@ cmd_vector_list() {
     return 1
   fi
 
+  local body='{"vectorBucketName":"'${bucket}'","indexName":"'${index}'"'
+  [[ -n "$max_results" ]]      && body+=',"maxResults":'${max_results}
+  [[ -n "$next_token" ]]       && body+=',"nextToken":"'${next_token}'"'
+  [[ -n "$return_data" ]]      && body+=',"returnData":'${return_data}
+  [[ -n "$return_metadata" ]]  && body+=',"returnMetadata":'${return_metadata}
+  [[ -n "$segment_count" ]]    && body+=',"segmentCount":'${segment_count}
+  [[ -n "$segment_index" ]]    && body+=',"segmentIndex":'${segment_index}
+  body+="}"
+
   local response
-  response=$(api_call "GET" "/buckets/${bucket}/indexes/${index}/vectors")
+  response=$(api_call "POST" "/ListVectors" "$body")
 
   if [[ "$S3V_OUTPUT" == "json" ]]; then
     format_output "$response"
@@ -289,6 +441,7 @@ cmd_vector() {
 
   case "$action" in
     put) cmd_vector_put "$@" ;;
+    put-batch) cmd_vector_put_batch "$@" ;;
     get) cmd_vector_get "$@" ;;
     delete) cmd_vector_delete "$@" ;;
     list) cmd_vector_list "$@" ;;

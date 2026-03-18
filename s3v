@@ -41,6 +41,7 @@ Examples:
   s3v bucket create --name my-bucket
   s3v index create --bucket my-bucket --name my-index --dimension 384
   s3v vector put --bucket my-bucket --index my-index --key doc-001 --data '[0.1,0.2,0.3]'
+  s3v vector put-batch --bucket my-bucket --index my-index --file vectors.json
   s3v query --bucket my-bucket --index my-index --vector '[0.1,0.2,0.3]' --top-k 10
 
 Run 's3v <command> --help' for more information on a specific command.

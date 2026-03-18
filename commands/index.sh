@@ -27,9 +27,10 @@ Parameters:
   --bucket <bucket-name>    Name of the vector bucket (required)
   --name <index-name>       Name of the vector index to create (required)
   --dimension <dim>         Vector dimension (required)
+  --metric <metric>         Distance Metric: euclidean | cosine (required)
 
 Example:
-  s3v index create --bucket my-bucket --name my-index --dimension 384
+  s3v index create --bucket my-bucket --name my-index --dimension 384 --metric euclidean
 EOF
 }
 
@@ -41,7 +42,11 @@ Usage: s3v index list --bucket <bucket-name>
 List all vector indexes in a bucket.
 
 Parameters:
-  --bucket <bucket-name>    Name of the vector bucket (required)
+  --bucket <bucket-name>         Name of the vector bucket (required)
+Optional Parameters:
+  --max-results <max-results>    The maximum number of items to be returned in the response
+  --next-token <next-token>      The previous pagination token
+  --prefix <prefix>              Limits the response to vector indexes that begin with the specified prefix
 
 Example:
   s3v index list --bucket my-bucket
@@ -82,13 +87,14 @@ EOF
 
 # cmd_index_create(): 创建向量索引
 cmd_index_create() {
-  local bucket="" name="" dimension=""
+  local bucket="" name="" dimension="" metric=""
 
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --bucket) bucket="$2"; shift 2 ;;
       --name) name="$2"; shift 2 ;;
       --dimension) dimension="$2"; shift 2 ;;
+      --metric) metric="$2"; shift 2 ;;
       --help|-h) show_index_create_help; return 0 ;;
       *)
         print_error "Unknown option: $1"
@@ -99,49 +105,51 @@ cmd_index_create() {
   done
 
   if ! validate_required_args "--bucket" "$bucket"; then
-    echo "Usage: s3v index create --bucket <bucket-name> --name <index-name> --dimension <dim>" >&2
+    echo "Usage: s3v index create --bucket <bucket-name> --name <index-name> --dimension <dim> --metric <metric>" >&2
     return 1
   fi
   if ! validate_required_args "--name" "$name"; then
-    echo "Usage: s3v index create --bucket <bucket-name> --name <index-name> --dimension <dim>" >&2
+    echo "Usage: s3v index create --bucket <bucket-name> --name <index-name> --dimension <dim> --metric <metric>" >&2
     return 1
   fi
   if ! validate_required_args "--dimension" "$dimension"; then
-    echo "Usage: s3v index create --bucket <bucket-name> --name <index-name> --dimension <dim>" >&2
+    echo "Usage: s3v index create --bucket <bucket-name> --name <index-name> --dimension <dim> --metric <metric>" >&2
+    return 1
+  fi
+  if ! validate_required_args "--metric" "$metric"; then
+    echo "Usage: s3v index create --bucket <bucket-name> --name <index-name> --dimension <dim> --metric <metric>" >&2
     return 1
   fi
 
   local body
-  body=$(printf '{"vectorIndexName":"%s","dimension":%s}' "$name" "$dimension")
+  body=$(printf '{"dataType":"float32","vectorBucketName":"%s","indexName":"%s","dimension":%s,"distanceMetric":"%s"}' "$bucket" "$name" "$dimension" "$metric")
 
   local response
-  response=$(api_call "POST" "/buckets/${bucket}/indexes" "$body")
+  response=$(api_call "POST" "/CreateIndex" "$body")
 
   if [[ "$S3V_OUTPUT" == "json" ]]; then
     format_output "$response"
   else
     local index_name index_arn dim distance_metric creation_date
-    index_name=$(echo "$response" | jq -r '.vectorIndexName // empty')
-    index_arn=$(echo "$response" | jq -r '.vectorIndexArn // empty')
-    dim=$(echo "$response" | jq -r '.dimension // empty')
-    distance_metric=$(echo "$response" | jq -r '.distanceMetric // empty')
-    creation_date=$(echo "$response" | jq -r '.creationDate // empty')
+    index_arn=$(echo "$response" | jq -r '.indexArn // empty')
 
     echo "Vector Index: ${index_name}"
     [[ -n "$index_arn" ]] && echo "  ARN: ${index_arn}"
-    [[ -n "$dim" ]] && echo "  Dimension: ${dim}"
-    [[ -n "$distance_metric" ]] && echo "  Distance Metric: ${distance_metric}"
-    [[ -n "$creation_date" ]] && echo "  Created: ${creation_date}"
   fi
 }
 
 # cmd_index_list(): 列出向量索引
 cmd_index_list() {
   local bucket=""
+  # optional
+  local max_results="" next_token="" prefix=""
 
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --bucket) bucket="$2"; shift 2 ;;
+      --max-results) max_results="$2"; shift 2 ;;
+      --next-token) next_token="$2"; shift 2 ;;
+      --prefix) prefix="$2"; shift 2 ;;
       --help|-h) show_index_list_help; return 0 ;;
       *)
         print_error "Unknown option: $1"
@@ -156,14 +164,20 @@ cmd_index_list() {
     return 1
   fi
 
+  local body='{"vectorBucketName":"'${bucket}'"'
+  [[ -n "$max_results" ]]      && body+=',"maxResults":'${max_results}
+  [[ -n "$next_token" ]]       && body+=',"nextToken":"'${next_token}'"'
+  [[ -n "$prefix" ]]           && body+=',"prefix":"'${prefix}'"'
+  body+="}"
+
   local response
-  response=$(api_call "GET" "/buckets/${bucket}/indexes")
+  response=$(api_call "POST" "/ListIndexes" "$body")
 
   if [[ "$S3V_OUTPUT" == "json" ]]; then
     format_output "$response"
   else
     local count
-    count=$(echo "$response" | jq -r '.vectorIndexes | length')
+    count=$(echo "$response" | jq -r '.indexes | length')
 
     if [[ "$count" -eq 0 ]]; then
       echo "No vector indexes found in bucket '${bucket}'."
@@ -174,11 +188,11 @@ cmd_index_list() {
     local i
     for ((i = 0; i < count; i++)); do
       local index_name creation_date
-      index_name=$(echo "$response" | jq -r ".vectorIndexes[$i].vectorIndexName")
-      creation_date=$(echo "$response" | jq -r ".vectorIndexes[$i].creationDate // empty")
+      index_name=$(echo "$response" | jq -r ".indexes[$i].indexName")
+      creation_time=$(echo "$response" | jq -r ".indexes[$i].creationTime // empty")
 
       echo "  - ${index_name}"
-      [[ -n "$creation_date" ]] && echo "    Created: ${creation_date}"
+      [[ -n "$creation_time" ]] && echo "    Created: ${creation_time}"
     done
   fi
 }
@@ -209,24 +223,27 @@ cmd_index_get() {
     return 1
   fi
 
+  local body
+  body=$(printf '{"vectorBucketName":"%s","indexName":"%s"}' "$bucket" "$name")
+
   local response
-  response=$(api_call "GET" "/buckets/${bucket}/indexes/${name}")
+  response=$(api_call "POST" "/GetIndex" "$body")
 
   if [[ "$S3V_OUTPUT" == "json" ]]; then
     format_output "$response"
   else
     local index_name index_arn dim distance_metric creation_date
-    index_name=$(echo "$response" | jq -r '.vectorIndexName // empty')
-    index_arn=$(echo "$response" | jq -r '.vectorIndexArn // empty')
+    index_name=$(echo "$response" | jq -r '.index.indexName // empty')
+    index_arn=$(echo "$response" | jq -r '.index.indexArn // empty')
     dim=$(echo "$response" | jq -r '.dimension // empty')
     distance_metric=$(echo "$response" | jq -r '.distanceMetric // empty')
-    creation_date=$(echo "$response" | jq -r '.creationDate // empty')
+    creation_time=$(echo "$response" | jq -r '.creationTime // empty')
 
     echo "Vector Index: ${index_name}"
     [[ -n "$index_arn" ]] && echo "  ARN: ${index_arn}"
     [[ -n "$dim" ]] && echo "  Dimension: ${dim}"
     [[ -n "$distance_metric" ]] && echo "  Distance Metric: ${distance_metric}"
-    [[ -n "$creation_date" ]] && echo "  Created: ${creation_date}"
+    [[ -n "$creation_time" ]] && echo "  Created: ${creation_time}"
   fi
 }
 
@@ -256,7 +273,10 @@ cmd_index_delete() {
     return 1
   fi
 
-  api_call "DELETE" "/buckets/${bucket}/indexes/${name}" > /dev/null
+  local body
+  body=$(printf '{"vectorBucketName":"%s","indexName":"%s"}' "$bucket" "$name")
+
+  api_call "POST" "/DeleteIndex" "$body" > /dev/null
 
   echo "Vector index '${name}' deleted successfully from bucket '${bucket}'."
 }

@@ -107,19 +107,16 @@ cmd_bucket_create() {
   body=$(printf '{"vectorBucketName":"%s"}' "$name")
 
   local response
-  response=$(api_call "POST" "/buckets" "$body")
+  response=$(api_call "POST" "/CreateVectorBucket" "$body")
 
   if [[ "$S3V_OUTPUT" == "json" ]]; then
     format_output "$response"
   else
-    local bucket_name bucket_arn creation_date
-    bucket_name=$(echo "$response" | jq -r '.vectorBucketName // empty')
+    local bucket_arn
     bucket_arn=$(echo "$response" | jq -r '.vectorBucketArn // empty')
-    creation_date=$(echo "$response" | jq -r '.creationDate // empty')
 
-    echo "Vector Bucket: ${bucket_name}"
+    echo "Vector Bucket: ${name}"
     [[ -n "$bucket_arn" ]] && echo "  ARN: ${bucket_arn}"
-    [[ -n "$creation_date" ]] && echo "  Created: ${creation_date}"
   fi
 }
 
@@ -140,7 +137,7 @@ cmd_bucket_list() {
   done
 
   local response
-  response=$(api_call "GET" "/buckets")
+  response=$(api_call "POST" "/ListVectorBuckets")
 
   if [[ "$S3V_OUTPUT" == "json" ]]; then
     format_output "$response"
@@ -193,20 +190,23 @@ cmd_bucket_get() {
     return 1
   fi
 
+  local body
+  body=$(printf '{"vectorBucketName":"%s"}' "$name")
+
   local response
-  response=$(api_call "GET" "/buckets/${name}")
+  response=$(api_call "POST" "/GetVectorBucket" "$body")
 
   if [[ "$S3V_OUTPUT" == "json" ]]; then
     format_output "$response"
   else
     local bucket_name bucket_arn creation_date
-    bucket_name=$(echo "$response" | jq -r '.vectorBucketName // empty')
-    bucket_arn=$(echo "$response" | jq -r '.vectorBucketArn // empty')
-    creation_date=$(echo "$response" | jq -r '.creationDate // empty')
+    bucket_name=$(echo "$response" | jq -r '.vectorBucket.vectorBucketName // empty')
+    bucket_arn=$(echo "$response" | jq -r '.vectorBucket.vectorBucketArn // empty')
+    creation_time=$(echo "$response" | jq -r '.vectorBucket.creationTime // empty')
 
     echo "Vector Bucket: ${bucket_name}"
     [[ -n "$bucket_arn" ]] && echo "  ARN: ${bucket_arn}"
-    [[ -n "$creation_date" ]] && echo "  Created: ${creation_date}"
+    [[ -n "$creation_time" ]] && echo "  Created: ${creation_time}"
   fi
 }
 
@@ -237,7 +237,11 @@ cmd_bucket_delete() {
     return 1
   fi
 
-  api_call "DELETE" "/buckets/${name}" > /dev/null
+  local body
+  body=$(printf '{"vectorBucketName":"%s"}' "$name")
+
+  local response
+  api_call "POST" "/DeleteVectorBucket" "$body" > /dev/null
 
   echo "Vector bucket '${name}' deleted successfully."
 }

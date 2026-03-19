@@ -211,7 +211,7 @@ cmd_vector_put_batch() {
   fi
 
   local vectors
-  if [[ -f "$json_file" ]]; then
+  if [[ -n "$json_file" && -f "$json_file" ]]; then
     vectors=$(cat "$json_file")
   elif [[ ! -t 0 ]]; then
     vectors=$(cat)

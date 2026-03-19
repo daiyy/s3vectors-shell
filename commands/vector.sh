@@ -98,7 +98,7 @@ Parameters:
   --keys <keys>             Vector keys identifier delimited by comma (required)
 
 Example:
-  s3v vector delete --bucket my-bucket --index my-index --key doc-001
+  s3v vector delete --bucket my-bucket --index my-index --keys doc-001,doc-002
 EOF
 }
 

@@ -213,7 +213,7 @@ cmd_vector_put_batch() {
   local vectors
   if [[ -f "$json_file" ]]; then
     vectors=$(cat "$json_file")
-  elif [[ -p /dev/stdin ]]; then
+  elif [[ ! -t 0 ]]; then
     vectors=$(cat)
   else
     echo "Usage: s3v vector put-batch --bucket <bucket-name> --index <index-name> [--file <json-file> | stdin]" >&2

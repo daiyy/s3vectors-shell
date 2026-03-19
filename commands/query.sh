@@ -32,7 +32,7 @@ cmd_query() {
     return 0
   fi
 
-  local bucket="" index="" vector="" top_k=""
+  local bucket="" index="" vector="" top_k="" _r
   # optional
   local filter="" return_data="" return_metadata=""
 
@@ -44,13 +44,13 @@ cmd_query() {
       --top-k) top_k="$2"; shift 2 ;;
       --filter) filter="$2"; shift 2 ;;
       --return-data)
-        local _r; _r=$(parse_bool_flag "--return-data" "${2+$2}")
+        _r=$(parse_bool_flag "--return-data" "${2+$2}")
         [[ "$_r" == "error" ]] && return 1
         [[ "$_r" == true:* ]] && return_data=true
         shift $((1 + ${_r#*:}))
         ;;
       --return-metadata)
-        local _r; _r=$(parse_bool_flag "--return-metadata" "${2+$2}")
+        _r=$(parse_bool_flag "--return-metadata" "${2+$2}")
         [[ "$_r" == "error" ]] && return 1
         [[ "$_r" == true:* ]] && return_metadata=true
         shift $((1 + ${_r#*:}))

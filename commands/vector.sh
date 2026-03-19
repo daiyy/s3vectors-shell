@@ -218,7 +218,7 @@ cmd_vector_put_batch() {
 
 # cmd_vector_get(): 获取向量
 cmd_vector_get() {
-  local bucket="" index="" keys=""
+  local bucket="" index="" keys="" _r
   # optional
   local return_data="" return_metadata=""
 
@@ -228,13 +228,13 @@ cmd_vector_get() {
       --index) index="$2"; shift 2 ;;
       --keys) keys="$2"; shift 2 ;;
       --return-data)
-        local _r; _r=$(parse_bool_flag "--return-data" "${2+$2}")
+        _r=$(parse_bool_flag "--return-data" "${2+$2}")
         [[ "$_r" == "error" ]] && return 1
         [[ "$_r" == true:* ]] && return_data=true
         shift $((1 + ${_r#*:}))
         ;;
       --return-metadata)
-        local _r; _r=$(parse_bool_flag "--return-metadata" "${2+$2}")
+        _r=$(parse_bool_flag "--return-metadata" "${2+$2}")
         [[ "$_r" == "error" ]] && return 1
         [[ "$_r" == true:* ]] && return_metadata=true
         shift $((1 + ${_r#*:}))
@@ -318,7 +318,7 @@ cmd_vector_delete() {
 
 # cmd_vector_list(): 列出向量
 cmd_vector_list() {
-  local bucket="" index=""
+  local bucket="" index="" _r
   # optional
   local max_results="" next_token="" return_data="" return_metadata="" segment_count="" segment_index=""
 
@@ -329,13 +329,13 @@ cmd_vector_list() {
       --max-results) max_results="$2"; shift 2 ;;
       --next-token) next_token="$2"; shift 2 ;;
       --return-data)
-        local _r; _r=$(parse_bool_flag "--return-data" "${2+$2}")
+        _r=$(parse_bool_flag "--return-data" "${2+$2}")
         [[ "$_r" == "error" ]] && return 1
         [[ "$_r" == true:* ]] && return_data=true
         shift $((1 + ${_r#*:}))
         ;;
       --return-metadata)
-        local _r; _r=$(parse_bool_flag "--return-metadata" "${2+$2}")
+        _r=$(parse_bool_flag "--return-metadata" "${2+$2}")
         [[ "$_r" == "error" ]] && return 1
         [[ "$_r" == true:* ]] && return_metadata=true
         shift $((1 + ${_r#*:}))

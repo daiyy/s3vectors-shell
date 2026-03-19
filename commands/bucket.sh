@@ -153,12 +153,14 @@ cmd_bucket_list() {
     echo "Vector Buckets:"
     local i
     for ((i = 0; i < count; i++)); do
-      local bucket_name creation_date
+      local bucket_name creation_time
       bucket_name=$(echo "$response" | jq -r ".vectorBuckets[$i].vectorBucketName")
-      creation_date=$(echo "$response" | jq -r ".vectorBuckets[$i].creationDate // empty")
+      bucket_arn=$(echo "$response" | jq -r ".vectorBuckets[$i].vectorBucketArn")
+      creation_time=$(echo "$response" | jq -r ".vectorBuckets[$i].creationTime // empty")
 
       echo "  - ${bucket_name}"
-      [[ -n "$creation_date" ]] && echo "    Created: ${creation_date}"
+      [[ -n "$creation_time" ]] && echo "    Created: ${creation_time}"
+      [[ -n "$bucket_arn" ]]    && echo "    BucketArn: ${bucket_arn}"
     done
   fi
 }
@@ -199,7 +201,7 @@ cmd_bucket_get() {
   if [[ "$S3V_OUTPUT" == "json" ]]; then
     format_output "$response"
   else
-    local bucket_name bucket_arn creation_date
+    local bucket_name bucket_arn creation_time
     bucket_name=$(echo "$response" | jq -r '.vectorBucket.vectorBucketName // empty')
     bucket_arn=$(echo "$response" | jq -r '.vectorBucket.vectorBucketArn // empty')
     creation_time=$(echo "$response" | jq -r '.vectorBucket.creationTime // empty')

@@ -123,3 +123,22 @@ validate_required() {
     shift 2
   done
 }
+
+check_deps() {
+    local ok=true
+    for cmd in jq curl perl; do
+      if command -v "$cmd" >/dev/null 2>&1; then
+        echo "✓ $cmd ($(command -v $cmd))"
+      else
+        echo "✗ $cmd not found"
+        ok=false
+      fi
+    done
+    if perl -MDigest::SHA -e '1' 2>/dev/null; then
+      echo "✓ perl Digest::SHA module"
+    else
+      echo "✗ perl Digest::SHA module not found"
+      ok=false
+    fi
+    $ok && exit 0 || exit 1
+}

@@ -2,15 +2,22 @@
 # lib/api.sh - S3 Vectors API 调用封装（手动 AWS SigV4 签名）
 
 # _hmac_sha256(key_spec, data): HMAC-SHA256 辅助函数
+# 使用 perl Digest::SHA 实现，密钥通过环境变量传递，避免在进程参数中暴露
 _hmac_sha256() {
   local key_spec="$1"
   local data="$2"
-  echo -n "$data" | openssl dgst -sha256 -mac HMAC -macopt "$key_spec" | sed 's/^.* //'
+  local key_type="${key_spec%%:*}"
+  local key_value="${key_spec#*:}"
+  if [[ "$key_type" == "hexkey" ]]; then
+    echo -n "$data" | S3V_HMAC_KEY="$key_value" perl -MDigest::SHA=hmac_sha256_hex -e 'print hmac_sha256_hex(do { local $/; <STDIN> }, pack("H*", $ENV{S3V_HMAC_KEY}))'
+  else
+    echo -n "$data" | S3V_HMAC_KEY="$key_value" perl -MDigest::SHA=hmac_sha256_hex -e 'print hmac_sha256_hex(do { local $/; <STDIN> }, $ENV{S3V_HMAC_KEY})'
+  fi
 }
 
 # _sha256(data): SHA256 哈希
 _sha256() {
-  printf '%s' "$1" | openssl dgst -sha256 | sed 's/^.* //'
+  printf '%s' "$1" | perl -MDigest::SHA=sha256_hex -e 'print sha256_hex(do { local $/; <STDIN> })'
 }
 
 # api_call(method, path, body): 封装 HTTP 请求到 S3 Vectors API
@@ -102,7 +109,7 @@ api_call() {
 
   # Canonical Request
   local canonical_request=$(printf '%s\n%s\n\n%s\n\n%s\n%s' "${method}" "${path}" "${canonical_headers}" "${signed_headers}" "${content_hash}")
-  local canonical_request_hash=$(printf '%s' "${canonical_request}" | openssl dgst -sha256 | sed 's/^.* //')
+  local canonical_request_hash=$(printf '%s' "${canonical_request}" | perl -MDigest::SHA=sha256_hex -e 'print sha256_hex(do { local $/; <STDIN> })')
 
   # String to Sign
   local credential_scope=$(printf '%s/%s/%s/aws4_request' "${date_stamp}" "${region}" "${service}")
@@ -120,7 +127,7 @@ api_call() {
 
   # Signature
   local signature
-  signature=$(printf '%s' "${string_to_sign}" | openssl dgst -sha256 -mac HMAC -macopt "hexkey:${signing_key}" | sed 's/^.* //')
+  signature=$(_hmac_sha256 "hexkey:${signing_key}" "${string_to_sign}")
 
   local authorization="AWS4-HMAC-SHA256 Credential=${aws_access_key_id}/${credential_scope}, SignedHeaders=${signed_headers}, Signature=${signature}"
 

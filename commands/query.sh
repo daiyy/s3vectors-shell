@@ -64,22 +64,8 @@ cmd_query() {
     esac
   done
 
-  if ! validate_required_args "--bucket" "$bucket"; then
-    echo "Usage: s3v query --bucket <bucket-name> --index <index-name> --vector <vector-json> --top-k <n>" >&2
-    return 1
-  fi
-  if ! validate_required_args "--index" "$index"; then
-    echo "Usage: s3v query --bucket <bucket-name> --index <index-name> --vector <vector-json> --top-k <n>" >&2
-    return 1
-  fi
-  if ! validate_required_args "--vector" "$vector"; then
-    echo "Usage: s3v query --bucket <bucket-name> --index <index-name> --vector <vector-json> --top-k <n>" >&2
-    return 1
-  fi
-  if ! validate_required_args "--top-k" "$top_k"; then
-    echo "Usage: s3v query --bucket <bucket-name> --index <index-name> --vector <vector-json> --top-k <n>" >&2
-    return 1
-  fi
+  validate_required "s3v query --bucket <bucket-name> --index <index-name> --vector <vector-json> --top-k <n>" \
+    "--bucket" "$bucket" "--index" "$index" "--vector" "$vector" "--top-k" "$top_k" || return 1
 
   local body
   body=$(jq -n \

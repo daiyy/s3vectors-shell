@@ -98,12 +98,8 @@ cmd_bucket_create() {
     esac
   done
 
-  if ! validate_required_args "--name" "$name"; then
-    echo "Usage: s3v bucket create --name <bucket-name>" >&2
-    return 1
-  fi
-
-  local body
+  validate_required "s3v bucket create --name <bucket-name>" \
+    "--name" "$name" || return 1
   body=$(jq -n --arg name "$name" '{"vectorBucketName": $name}')
 
   local response
@@ -187,10 +183,8 @@ cmd_bucket_get() {
     esac
   done
 
-  if ! validate_required_args "--name" "$name"; then
-    echo "Usage: s3v bucket get --name <bucket-name>" >&2
-    return 1
-  fi
+  validate_required "s3v bucket get --name <bucket-name>" \
+    "--name" "$name" || return 1
 
   local body
   body=$(jq -n --arg name "$name" '{"vectorBucketName": $name}')
@@ -234,10 +228,8 @@ cmd_bucket_delete() {
     esac
   done
 
-  if ! validate_required_args "--name" "$name"; then
-    echo "Usage: s3v bucket delete --name <bucket-name>" >&2
-    return 1
-  fi
+  validate_required "s3v bucket delete --name <bucket-name>" \
+    "--name" "$name" || return 1
 
   local body
   body=$(jq -n --arg name "$name" '{"vectorBucketName": $name}')

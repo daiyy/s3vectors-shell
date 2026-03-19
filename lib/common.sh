@@ -110,3 +110,16 @@ validate_required_args() {
   fi
   return 0
 }
+
+# validate_required(usage_msg, name1, value1, name2, value2, ...): 批量校验必需参数
+validate_required() {
+  local usage="$1"; shift
+  while [[ $# -ge 2 ]]; do
+    if [[ -z "$2" ]]; then
+      print_error "Missing required parameter: $1"
+      echo "Usage: $usage" >&2
+      return 1
+    fi
+    shift 2
+  done
+}

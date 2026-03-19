@@ -147,22 +147,8 @@ cmd_vector_put() {
     esac
   done
 
-  if ! validate_required_args "--bucket" "$bucket"; then
-    echo "Usage: s3v vector put --bucket <bucket-name> --index <index-name> --key <key> --data <vector-json>" >&2
-    return 1
-  fi
-  if ! validate_required_args "--index" "$index"; then
-    echo "Usage: s3v vector put --bucket <bucket-name> --index <index-name> --key <key> --data <vector-json>" >&2
-    return 1
-  fi
-  if ! validate_required_args "--key" "$key"; then
-    echo "Usage: s3v vector put --bucket <bucket-name> --index <index-name> --key <key> --data <vector-json>" >&2
-    return 1
-  fi
-  if ! validate_required_args "--data" "$data"; then
-    echo "Usage: s3v vector put --bucket <bucket-name> --index <index-name> --key <key> --data <vector-json>" >&2
-    return 1
-  fi
+  validate_required "s3v vector put --bucket <bucket-name> --index <index-name> --key <key> --data <vector-json>" \
+    "--bucket" "$bucket" "--index" "$index" "--key" "$key" "--data" "$data" || return 1
 
   local body
   body=$(jq -n \
@@ -201,14 +187,8 @@ cmd_vector_put_batch() {
     esac
   done
 
-  if ! validate_required_args "--bucket" "$bucket"; then
-    echo "Usage: s3v vector put-batch --bucket <bucket-name> --index <index-name> [--file <json-file> | stdin]" >&2
-    return 1
-  fi
-  if ! validate_required_args "--index" "$index"; then
-    echo "Usage: s3v vector put-batch --bucket <bucket-name> --index <index-name> [--file <json-file> | stdin]" >&2
-    return 1
-  fi
+  validate_required "s3v vector put-batch --bucket <bucket-name> --index <index-name> [--file <json-file> | stdin]" \
+    "--bucket" "$bucket" "--index" "$index" || return 1
 
   local vectors
   if [[ -n "$json_file" && -f "$json_file" ]]; then
@@ -268,18 +248,8 @@ cmd_vector_get() {
     esac
   done
 
-  if ! validate_required_args "--bucket" "$bucket"; then
-    echo "Usage: s3v vector get --bucket <bucket-name> --index <index-name> --keys <keys>" >&2
-    return 1
-  fi
-  if ! validate_required_args "--index" "$index"; then
-    echo "Usage: s3v vector get --bucket <bucket-name> --index <index-name> --keys <keys>" >&2
-    return 1
-  fi
-  if ! validate_required_args "--keys" "$keys"; then
-    echo "Usage: s3v vector get --bucket <bucket-name> --index <index-name> --keys <keys>" >&2
-    return 1
-  fi
+  validate_required "s3v vector get --bucket <bucket-name> --index <index-name> --keys <keys>" \
+    "--bucket" "$bucket" "--index" "$index" "--keys" "$keys" || return 1
 
   local keys_array
   keys_array=$(echo "$keys" | jq -R 'split(",")')
@@ -340,18 +310,8 @@ cmd_vector_delete() {
     esac
   done
 
-  if ! validate_required_args "--bucket" "$bucket"; then
-    echo "Usage: s3v vector delete --bucket <bucket-name> --index <index-name> --keys <keys>" >&2
-    return 1
-  fi
-  if ! validate_required_args "--index" "$index"; then
-    echo "Usage: s3v vector delete --bucket <bucket-name> --index <index-name> --keys <keys>" >&2
-    return 1
-  fi
-  if ! validate_required_args "--keys" "$keys"; then
-    echo "Usage: s3v vector delete --bucket <bucket-name> --index <index-name> --keys <keys>" >&2
-    return 1
-  fi
+  validate_required "s3v vector delete --bucket <bucket-name> --index <index-name> --keys <keys>" \
+    "--bucket" "$bucket" "--index" "$index" "--keys" "$keys" || return 1
 
   local keys_array
   keys_array=$(echo "$keys" | jq -R 'split(",")')
@@ -403,14 +363,8 @@ cmd_vector_list() {
     esac
   done
 
-  if ! validate_required_args "--bucket" "$bucket"; then
-    echo "Usage: s3v vector list --bucket <bucket-name> --index <index-name>" >&2
-    return 1
-  fi
-  if ! validate_required_args "--index" "$index"; then
-    echo "Usage: s3v vector list --bucket <bucket-name> --index <index-name>" >&2
-    return 1
-  fi
+  validate_required "s3v vector list --bucket <bucket-name> --index <index-name>" \
+    "--bucket" "$bucket" "--index" "$index" || return 1
 
   local body
   body=$(jq -n --arg bucket "$bucket" --arg index "$index" '{vectorBucketName:$bucket,indexName:$index}')

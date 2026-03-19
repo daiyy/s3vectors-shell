@@ -104,22 +104,8 @@ cmd_index_create() {
     esac
   done
 
-  if ! validate_required_args "--bucket" "$bucket"; then
-    echo "Usage: s3v index create --bucket <bucket-name> --name <index-name> --dimension <dim> --metric <metric>" >&2
-    return 1
-  fi
-  if ! validate_required_args "--name" "$name"; then
-    echo "Usage: s3v index create --bucket <bucket-name> --name <index-name> --dimension <dim> --metric <metric>" >&2
-    return 1
-  fi
-  if ! validate_required_args "--dimension" "$dimension"; then
-    echo "Usage: s3v index create --bucket <bucket-name> --name <index-name> --dimension <dim> --metric <metric>" >&2
-    return 1
-  fi
-  if ! validate_required_args "--metric" "$metric"; then
-    echo "Usage: s3v index create --bucket <bucket-name> --name <index-name> --dimension <dim> --metric <metric>" >&2
-    return 1
-  fi
+  validate_required "s3v index create --bucket <bucket-name> --name <index-name> --dimension <dim> --metric <metric>" \
+    "--bucket" "$bucket" "--name" "$name" "--dimension" "$dimension" "--metric" "$metric" || return 1
 
   local body
   body=$(jq -n \
@@ -164,10 +150,8 @@ cmd_index_list() {
     esac
   done
 
-  if ! validate_required_args "--bucket" "$bucket"; then
-    echo "Usage: s3v index list --bucket <bucket-name>" >&2
-    return 1
-  fi
+  validate_required "s3v index list --bucket <bucket-name>" \
+    "--bucket" "$bucket" || return 1
 
   local body
   body=$(jq -n --arg bucket "$bucket" '{"vectorBucketName": $bucket}')
@@ -219,14 +203,8 @@ cmd_index_get() {
     esac
   done
 
-  if ! validate_required_args "--bucket" "$bucket"; then
-    echo "Usage: s3v index get --bucket <bucket-name> --name <index-name>" >&2
-    return 1
-  fi
-  if ! validate_required_args "--name" "$name"; then
-    echo "Usage: s3v index get --bucket <bucket-name> --name <index-name>" >&2
-    return 1
-  fi
+  validate_required "s3v index get --bucket <bucket-name> --name <index-name>" \
+    "--bucket" "$bucket" "--name" "$name" || return 1
 
   local body
   body=$(jq -n --arg bucket "$bucket" --arg name "$name" '{"vectorBucketName":$bucket,"indexName":$name}')
@@ -269,14 +247,8 @@ cmd_index_delete() {
     esac
   done
 
-  if ! validate_required_args "--bucket" "$bucket"; then
-    echo "Usage: s3v index delete --bucket <bucket-name> --name <index-name>" >&2
-    return 1
-  fi
-  if ! validate_required_args "--name" "$name"; then
-    echo "Usage: s3v index delete --bucket <bucket-name> --name <index-name>" >&2
-    return 1
-  fi
+  validate_required "s3v index delete --bucket <bucket-name> --name <index-name>" \
+    "--bucket" "$bucket" "--name" "$name" || return 1
 
   local body
   body=$(jq -n --arg bucket "$bucket" --arg name "$name" '{"vectorBucketName":$bucket,"indexName":$name}')

@@ -135,7 +135,7 @@ cmd_index_create() {
   if [[ "$S3V_OUTPUT" == "json" ]]; then
     format_output "$response"
   else
-    local index_arn dim distance_metric creation_date
+    local index_arn
     index_arn=$(echo "$response" | jq -r '.indexArn // empty')
 
     echo "Vector Index: ${name}"
@@ -192,7 +192,7 @@ cmd_index_list() {
     echo "Vector Indexes in '${bucket}':"
     local i
     for ((i = 0; i < count; i++)); do
-      local index_name creation_date
+      local index_name creation_time
       index_name=$(echo "$response" | jq -r ".indexes[$i].indexName")
       creation_time=$(echo "$response" | jq -r ".indexes[$i].creationTime // empty")
 
@@ -237,7 +237,7 @@ cmd_index_get() {
   if [[ "$S3V_OUTPUT" == "json" ]]; then
     format_output "$response"
   else
-    local index_name index_arn dim distance_metric creation_date
+    local index_name index_arn dim distance_metric creation_time
     index_name=$(echo "$response" | jq -r '.index.indexName // empty')
     index_arn=$(echo "$response" | jq -r '.index.indexArn // empty')
     dim=$(echo "$response" | jq -r '.index.dimension // empty')

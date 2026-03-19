@@ -153,7 +153,7 @@ cmd_bucket_list() {
     echo "Vector Buckets:"
     local i
     for ((i = 0; i < count; i++)); do
-      local bucket_name creation_time
+      local bucket_name bucket_arn creation_time
       bucket_name=$(echo "$response" | jq -r ".vectorBuckets[$i].vectorBucketName")
       bucket_arn=$(echo "$response" | jq -r ".vectorBuckets[$i].vectorBucketArn")
       creation_time=$(echo "$response" | jq -r ".vectorBuckets[$i].creationTime // empty")

@@ -102,7 +102,7 @@ api_call() {
 
   # Canonical Request
   local canonical_request=$(printf '%s\n%s\n\n%s\n\n%s\n%s' "${method}" "${path}" "${canonical_headers}" "${signed_headers}" "${content_hash}")
-  local canonical_request_hash=$(printf "${canonical_request}" | openssl dgst -sha256 | sed 's/^.* //')
+  local canonical_request_hash=$(printf '%s' "${canonical_request}" | openssl dgst -sha256 | sed 's/^.* //')
 
   # String to Sign
   local credential_scope=$(printf '%s/%s/%s/aws4_request' "${date_stamp}" "${region}" "${service}")
@@ -120,7 +120,7 @@ api_call() {
 
   # Signature
   local signature
-  signature=$(printf "${string_to_sign}" | openssl dgst -sha256 -mac HMAC -macopt "hexkey:${signing_key}" | sed 's/^.* //')
+  signature=$(printf '%s' "${string_to_sign}" | openssl dgst -sha256 -mac HMAC -macopt "hexkey:${signing_key}" | sed 's/^.* //')
 
   local authorization="AWS4-HMAC-SHA256 Credential=${aws_access_key_id}/${credential_scope}, SignedHeaders=${signed_headers}, Signature=${signature}"
 

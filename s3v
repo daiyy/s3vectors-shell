@@ -36,6 +36,7 @@ Global Options:
   --profile <profile>  AWS CLI profile to use
   --output <format>    Output format: json or text (default: text)
   --verbose            Enable verbose/debug output
+  --version, -V        Show version information
   --help               Show this help message
 
 Examples:
@@ -65,6 +66,10 @@ shift
 
 # 路由到对应子命令
 case "$COMMAND" in
+  --version|-V)
+    echo "s3v version ${S3V_VERSION}"
+    exit 0
+    ;;
   --help|-h|help)
     show_help
     exit 0

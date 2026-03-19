@@ -1,5 +1,17 @@
 #!/usr/bin/env bash
-# lib/api.sh - S3 Vectors API 调用封装
+# lib/api.sh - S3 Vectors API 调用封装（手动 AWS SigV4 签名）
+
+# _hmac_sha256(key_spec, data): HMAC-SHA256 辅助函数
+_hmac_sha256() {
+  local key_spec="$1"
+  local data="$2"
+  echo -n "$data" | openssl dgst -sha256 -mac HMAC -macopt "$key_spec" | sed 's/^.* //'
+}
+
+# _sha256(data): SHA256 哈希
+_sha256() {
+  printf '%s' "$1" | openssl dgst -sha256 | sed 's/^.* //'
+}
 
 # api_call(method, path, body): 封装 HTTP 请求到 S3 Vectors API
 #   $1 - method: HTTP 方法 (GET/POST/PUT/DELETE)
@@ -17,7 +29,6 @@ api_call() {
   local path="$2"
   local body="${3:-}"
 
-  # 获取区域和端点
   local region
   region=$(get_region)
 
@@ -25,6 +36,8 @@ api_call() {
   endpoint=$(get_endpoint "$region")
 
   local url="${endpoint}${path}"
+  local host
+  host=$(echo "$endpoint" | sed 's|https://||')
 
   print_verbose "Request: ${method} ${url}"
 
@@ -33,13 +46,11 @@ api_call() {
   local aws_secret_access_key=""
   local aws_session_token=""
 
-  # 优先使用环境变量
   if [[ -n "${AWS_ACCESS_KEY_ID:-}" && -n "${AWS_SECRET_ACCESS_KEY:-}" ]]; then
     aws_access_key_id="$AWS_ACCESS_KEY_ID"
     aws_secret_access_key="$AWS_SECRET_ACCESS_KEY"
     aws_session_token="${AWS_SESSION_TOKEN:-}"
   else
-    # 从 AWS CLI 配置获取凭证
     local profile_args=()
     if [[ -n "${S3V_PROFILE:-}" ]]; then
       profile_args=(--profile "$S3V_PROFILE")
@@ -55,30 +66,74 @@ api_call() {
     exit 2
   fi
 
+  # SigV4 签名
+  local service="s3vectors"
+  local date_time
+  date_time=$(date -u +"%Y%m%dT%H%M%SZ")
+  local date_stamp
+  date_stamp=$(date -u +"%Y%m%d")
+
+  local content_hash
+  content_hash=$(_sha256 "$body")
+
+  # 构建 signed headers 和 canonical headers
+  local signed_headers="content-type;host;x-amz-content-sha256;x-amz-date"
+  local canonical_headers="content-type:application/json\nhost:${host}\nx-amz-content-sha256:${content_hash}\nx-amz-date:${date_time}"
+
+  if [[ -n "$aws_session_token" ]]; then
+    signed_headers="${signed_headers};x-amz-security-token"
+    canonical_headers="${canonical_headers}\nx-amz-security-token:${aws_session_token}"
+  fi
+
+  # Canonical Request
+  local canonical_request="${method}\n${path}\n\n${canonical_headers}\n\n${signed_headers}\n${content_hash}"
+  local canonical_request_hash
+  canonical_request_hash=$(printf "${canonical_request}" | openssl dgst -sha256 | sed 's/^.* //')
+
+  # String to Sign
+  local credential_scope="${date_stamp}/${region}/${service}/aws4_request"
+  local string_to_sign="AWS4-HMAC-SHA256\n${date_time}\n${credential_scope}\n${canonical_request_hash}"
+
+  # Signing Key
+  local date_key
+  date_key=$(_hmac_sha256 "key:AWS4${aws_secret_access_key}" "$date_stamp")
+  local date_region_key
+  date_region_key=$(_hmac_sha256 "hexkey:${date_key}" "$region")
+  local date_region_service_key
+  date_region_service_key=$(_hmac_sha256 "hexkey:${date_region_key}" "$service")
+  local signing_key
+  signing_key=$(_hmac_sha256 "hexkey:${date_region_service_key}" "aws4_request")
+
+  # Signature
+  local signature
+  signature=$(printf "${string_to_sign}" | openssl dgst -sha256 -mac HMAC -macopt "hexkey:${signing_key}" | sed 's/^.* //')
+
+  local authorization="AWS4-HMAC-SHA256 Credential=${aws_access_key_id}/${credential_scope}, SignedHeaders=${signed_headers}, Signature=${signature}"
+
   # 构建 curl 参数
   local curl_args=(
     --silent
     --show-error
     --write-out "\n%{http_code}"
     --request "$method"
-    --aws-sigv4 "aws:amz:${region}:s3vectors"
-    --user "${aws_access_key_id}:${aws_secret_access_key}"
     --header "Content-Type: application/json"
+    --header "Host: ${host}"
+    --header "x-amz-date: ${date_time}"
+    --header "x-amz-content-sha256: ${content_hash}"
+    --header "Authorization: ${authorization}"
   )
 
-  # 如果有 session token，添加到请求头
   if [[ -n "$aws_session_token" ]]; then
     curl_args+=(--header "x-amz-security-token: ${aws_session_token}")
   fi
 
-  # 如果有请求体，添加到 curl 参数
   if [[ -n "$body" ]]; then
     curl_args+=(--data "$body")
   fi
 
   curl_args+=("$url")
 
-  # 执行请求，捕获响应和状态码
+  # 执行请求
   local response
   if ! response=$(curl "${curl_args[@]}" 2>&1); then
     print_error "Network error: Failed to connect to ${url}. Please check your network connection and endpoint configuration."
@@ -93,10 +148,8 @@ api_call() {
 
   print_verbose "Response status: ${http_code}"
 
-  # 处理 HTTP 状态码
   case "$http_code" in
     2[0-9][0-9])
-      # 成功响应
       echo "$response_body"
       return 0
       ;;
@@ -105,21 +158,18 @@ api_call() {
       exit 2
       ;;
     404)
-      # 资源不存在
       local error_message
       error_message=$(echo "$response_body" | jq -r '.message // .Message // .error // "Resource not found"' 2>/dev/null) || error_message="Resource not found"
       print_error "$error_message"
       exit 3
       ;;
     409)
-      # 冲突（如维度不匹配）
       local error_message
       error_message=$(echo "$response_body" | jq -r '.message // .Message // .error // "Conflict"' 2>/dev/null) || error_message="Conflict"
       print_error "$error_message"
       exit 3
       ;;
     *)
-      # 其他 API 错误
       local error_code=""
       local error_message=""
       error_code=$(echo "$response_body" | jq -r '.code // .Code // .error // "UnknownError"' 2>/dev/null) || error_code="UnknownError"

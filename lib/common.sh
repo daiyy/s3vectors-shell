@@ -83,6 +83,23 @@ print_verbose() {
   fi
 }
 
+# parse_bool_flag(flag_name, next_arg_or_empty)
+# 输出: "true:N" or "false:N" where N is extra args consumed, or "error"
+parse_bool_flag() {
+  local flag_name="$1"
+  local next="${2:-}"
+  if [[ -z "$next" || "$next" == --* ]]; then
+    echo "true:0"
+  elif [[ "$next" == "true" ]]; then
+    echo "true:1"
+  elif [[ "$next" == "false" ]]; then
+    echo "false:1"
+  else
+    print_error "Unknown option: $flag_name $next"
+    echo "error"
+  fi
+}
+
 # validate_required_args(arg_name, arg_value): 校验必需参数
 validate_required_args() {
   local arg_name="$1"

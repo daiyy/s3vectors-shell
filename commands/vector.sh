@@ -248,31 +248,17 @@ cmd_vector_get() {
       --index) index="$2"; shift 2 ;;
       --keys) keys="$2"; shift 2 ;;
       --return-data)
-        if [[ -z "${2+x}" || "$2" == --* ]]; then # last params or flag style params
-	  return_data=true; shift 1
-        elif [[ -n "$2" && "$2" == "true" ]]; then
-	  return_data=true; shift 2
-        elif [[ -n "$2" && "$2" == "false" ]]; then
-	  shift 2
-	else
-          print_error "Unknown option: --return-data $2"
-          echo "Usage: s3v vector get --bucket <bucket-name> --index <index-name> --keys <keys> --return-data [true | false]" >&2
-	  return 1
-	fi
-	;;
+        local _r; _r=$(parse_bool_flag "--return-data" "${2+$2}")
+        [[ "$_r" == "error" ]] && return 1
+        [[ "$_r" == true:* ]] && return_data=true
+        shift $((1 + ${_r#*:}))
+        ;;
       --return-metadata)
-        if [[ -z "${2+x}" || "$2" == --* ]]; then # last params or flag style params
-	  return_metadata=true; shift 1
-        elif [[ -n "$2" && "$2" == "true" ]]; then
-	  return_metadata=true; shift 2
-        elif [[ -n "$2" && "$2" == "false" ]]; then
-	  shift 2
-	else
-          print_error "Unknown option: --return-metadata $2"
-          echo "Usage: s3v vector get --bucket <bucket-name> --index <index-name> --keys <keys> --return-metadata [true | false]" >&2
-	  return 1
-	fi
-	;;
+        local _r; _r=$(parse_bool_flag "--return-metadata" "${2+$2}")
+        [[ "$_r" == "error" ]] && return 1
+        [[ "$_r" == true:* ]] && return_metadata=true
+        shift $((1 + ${_r#*:}))
+        ;;
       --help|-h) show_vector_get_help; return 0 ;;
       *)
         print_error "Unknown option: $1"
@@ -395,31 +381,17 @@ cmd_vector_list() {
       --max-results) max_results="$2"; shift 2 ;;
       --next-token) next_token="$2"; shift 2 ;;
       --return-data)
-        if [[ -z "${2+x}" || "$2" == --* ]]; then # last params or flag style params
-	  return_data=true; shift 1
-        elif [[ -n "$2" && "$2" == "true" ]]; then
-	  return_data=true; shift 2
-        elif [[ -n "$2" && "$2" == "false" ]]; then
-	  shift 2
-	else
-          print_error "Unknown option: --return-data $2"
-          echo "Usage: s3v vector list --bucket <bucket-name> --index <index-name> --return-data [true | false]" >&2
-	  return 1
-	fi
-	;;
+        local _r; _r=$(parse_bool_flag "--return-data" "${2+$2}")
+        [[ "$_r" == "error" ]] && return 1
+        [[ "$_r" == true:* ]] && return_data=true
+        shift $((1 + ${_r#*:}))
+        ;;
       --return-metadata)
-        if [[ -z "${2+x}" || "$2" == --* ]]; then # last params or flag style params
-	  return_metadata=true; shift 1
-        elif [[ -n "$2" && "$2" == "true" ]]; then
-	  return_metadata=true; shift 2
-        elif [[ -n "$2" && "$2" == "false" ]]; then
-	  shift 2
-	else
-          print_error "Unknown option: --return-metadata $2"
-          echo "Usage: s3v vector list --bucket <bucket-name> --index <index-name> --return-metadata [true | false]" >&2
-	  return 1
-	fi
-	;;
+        local _r; _r=$(parse_bool_flag "--return-metadata" "${2+$2}")
+        [[ "$_r" == "error" ]] && return 1
+        [[ "$_r" == true:* ]] && return_metadata=true
+        shift $((1 + ${_r#*:}))
+        ;;
       --segment-count) segment_count="$2"; shift 2 ;;
       --segment-index) segment_index="$2"; shift 2 ;;
       --help|-h) show_vector_list_help; return 0 ;;

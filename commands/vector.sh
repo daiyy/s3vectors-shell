@@ -293,16 +293,26 @@ cmd_vector_get() {
   if [[ "$S3V_OUTPUT" == "json" ]]; then
     format_output "$response"
   else
-    local vec_key vec_data vec_metadata
-    vec_key=$(echo "$response" | jq -r '.key // empty')
-    vec_data=$(echo "$response" | jq -r '.data.float32 // empty')
-    vec_metadata=$(echo "$response" | jq -r '.metadata // empty')
-
-    echo "Vector: ${vec_key}"
-    [[ -n "$vec_data" ]] && echo "  Data: ${vec_data}"
-    if [[ -n "$vec_metadata" && "$vec_metadata" != "null" ]]; then
-      echo "  Metadata: ${vec_metadata}"
+    local count=$(echo "$response" | jq -r '.vectors | length')
+    if [[ "$count" -eq 0 ]]; then
+      echo "No vectors found."
+      return 0
     fi
+
+    echo "Get ${count} Vectors:"
+    local i
+    for ((i = 0; i < count; i++)); do
+      local vec_key vec_data vec_metadata
+      vec_key=$(echo "$response" | jq -r ".vectors[$i].key // empty")
+      vec_data=$(echo "$response" | jq -r ".vectors[$i].data.float32 // empty")
+      vec_metadata=$(echo "$response" | jq -r ".vectors[$i].metadata // empty")
+
+      echo "Vector: ${vec_key}"
+      [[ -n "$vec_data" ]] && echo "  Data: ${vec_data}"
+      if [[ -n "$vec_metadata" && "$vec_metadata" != "null" ]]; then
+        echo "  Metadata: ${vec_metadata}"
+      fi
+    done
   fi
 }
 

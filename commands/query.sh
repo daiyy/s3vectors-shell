@@ -12,7 +12,7 @@ Parameters:
   --bucket <bucket-name>    Name of the vector bucket (required)
   --index <index-name>      Name of the vector index (required)
   --vector <vector-json>    Query vector data as JSON array (required)
-  --top-k <n>               Number of results to return (default: 10)
+  --top-k <n>               Number of results to return (required)
 Optional Parameters:
   --filter <filter-json>    Metadata filter expression in json
   --return-data             Include vector data of each vector in response

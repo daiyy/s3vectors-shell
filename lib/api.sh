@@ -51,7 +51,7 @@ api_call() {
     aws_secret_access_key="$AWS_SECRET_ACCESS_KEY"
     aws_session_token="${AWS_SESSION_TOKEN:-}"
   else
-    local profile_args=()
+    local profile_args=(--profile default)
     if [[ -n "${S3V_PROFILE:-}" ]]; then
       profile_args=(--profile "$S3V_PROFILE")
     fi
@@ -93,11 +93,11 @@ api_call() {
 
   # 构建 signed headers 和 canonical headers
   local signed_headers="content-type;host;x-amz-content-sha256;x-amz-date"
-  local canonical_headers="content-type:application/json\nhost:${host}\nx-amz-content-sha256:${content_hash}\nx-amz-date:${date_time}"
+  local canonical_headers=$(printf 'content-type:application/json\nhost:%s\nx-amz-content-sha256:%s\nx-amz-date:%s' "${host}" "${content_hash}" "${date_time}")
 
   if [[ -n "$aws_session_token" ]]; then
     signed_headers="${signed_headers};x-amz-security-token"
-    canonical_headers="${canonical_headers}\nx-amz-security-token:${aws_session_token}"
+    canonical_headers=$(printf '%s\nx-amz-security-token:%s' "${canonical_headers}" "${aws_session_token}")
   fi
 
   # Canonical Request

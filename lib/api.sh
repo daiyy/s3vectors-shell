@@ -148,15 +148,16 @@ api_call() {
     curl_args+=(--header "x-amz-security-token: ${aws_session_token}")
   fi
 
-  if [[ -n "$body" ]]; then
-    curl_args+=(--data "$body")
-  fi
-
   curl_args+=("$url")
 
-  # 执行请求
+  # 执行请求（通过 stdin 传递 body，避免在进程参数中暴露数据）
   local response
-  if ! response=$(curl "${curl_args[@]}" 2>&1); then
+  if [[ -n "$body" ]]; then
+    response=$(printf '%s' "$body" | curl "${curl_args[@]}" --data @- 2>&1)
+  else
+    response=$(curl "${curl_args[@]}" 2>&1)
+  fi
+  if [[ $? -ne 0 ]]; then
     print_error "Network error: Failed to connect to ${url}. Please check your network connection and endpoint configuration."
     exit 5
   fi

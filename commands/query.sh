@@ -87,12 +87,16 @@ cmd_query() {
     return 1
   fi
 
-  local body='{"vectorBucketName":"'${bucket}'","indexName":"'${index}'"'
-  body+=',"queryVector":{"float32": '${vector}'},"topK":'$top_k
-  [[ -n "$filter" ]]           && body+=',"filter":'${filter}
-  [[ -n "$return_data" ]]      && body+=',"returnData":'${return_data}
-  [[ -n "$return_metadata" ]]  && body+=',"returnMetadata":'${return_metadata}
-  body+="}"
+  local body
+  body=$(jq -n \
+    --arg bucket "$bucket" \
+    --arg index "$index" \
+    --argjson vector "$vector" \
+    --argjson topk "$top_k" \
+    '{vectorBucketName:$bucket,indexName:$index,queryVector:{float32:$vector},topK:$topk}')
+  [[ -n "$filter" ]]           && body=$(echo "$body" | jq --argjson v "$filter" '. + {filter: $v}')
+  [[ -n "$return_data" ]]      && body=$(echo "$body" | jq '. + {returnData: true}')
+  [[ -n "$return_metadata" ]]  && body=$(echo "$body" | jq '. + {returnMetadata: true}')
 
   local response
   response=$(api_call "POST" "/QueryVectors" "$body")

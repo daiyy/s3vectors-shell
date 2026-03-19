@@ -164,12 +164,14 @@ cmd_vector_put() {
     return 1
   fi
 
-  local vector='[{"key":"'${key}'","data":{"float32":'$data"}"
-  if [[ -n "$metadata" ]]; then
-    vector+=',"metadata":'${metadata}
-  fi
-  vector+="}]"
-  local body='{"vectorBucketName":"'${bucket}'","indexName":"'${index}'","vectors":'${vector}'}'
+  local body
+  body=$(jq -n \
+    --arg bucket "$bucket" \
+    --arg index "$index" \
+    --arg key "$key" \
+    --argjson data "$data" \
+    --argjson meta "${metadata:-null}" \
+    '{vectorBucketName:$bucket,indexName:$index,vectors:[{key:$key,data:{float32:$data}} + (if $meta != null then {metadata:$meta} else {} end)]}')
 
   local response
   response=$(api_call "POST" "/PutVectors" "$body")
@@ -217,7 +219,12 @@ cmd_vector_put_batch() {
     echo "Usage: s3v vector put-batch --bucket <bucket-name> --index <index-name> [--file <json-file> | stdin]" >&2
     return 1
   fi
-  local body='{"vectorBucketName":"'${bucket}'","indexName":"'${index}'","vectors":'${vectors}'}'
+  local body
+  body=$(jq -n \
+    --arg bucket "$bucket" \
+    --arg index "$index" \
+    --argjson vectors "$vectors" \
+    '{vectorBucketName:$bucket,indexName:$index,vectors:$vectors}')
 
   local response
   response=$(api_call "POST" "/PutVectors" "$body")
@@ -280,12 +287,17 @@ cmd_vector_get() {
     return 1
   fi
 
-  local keys_array="[\"$(echo $keys | sed 's/,/","/g')\"]"
+  local keys_array
+  keys_array=$(echo "$keys" | jq -R 'split(",")')
 
-  local body='{"vectorBucketName":"'${bucket}'","indexName":"'${index}'","keys":'${keys_array}
-  [[ -n "$return_data" ]]      && body+=',"returnData":'${return_data}
-  [[ -n "$return_metadata" ]]  && body+=',"returnMetadata":'${return_metadata}
-  body+="}"
+  local body
+  body=$(jq -n \
+    --arg bucket "$bucket" \
+    --arg index "$index" \
+    --argjson keys "$keys_array" \
+    '{vectorBucketName:$bucket,indexName:$index,keys:$keys}')
+  [[ -n "$return_data" ]]      && body=$(echo "$body" | jq '. + {returnData: true}')
+  [[ -n "$return_metadata" ]]  && body=$(echo "$body" | jq '. + {returnMetadata: true}')
 
   local response
   response=$(api_call "POST" "/GetVectors" "$body")
@@ -347,9 +359,15 @@ cmd_vector_delete() {
     return 1
   fi
 
-  keys_array="[\"$(echo $keys | sed 's/,/","/g')\"]"
+  local keys_array
+  keys_array=$(echo "$keys" | jq -R 'split(",")')
 
-  local body='{"vectorBucketName":"'${bucket}'","indexName":"'${index}'","keys":'${keys_array}'}'
+  local body
+  body=$(jq -n \
+    --arg bucket "$bucket" \
+    --arg index "$index" \
+    --argjson keys "$keys_array" \
+    '{vectorBucketName:$bucket,indexName:$index,keys:$keys}')
 
   api_call "POST" "/DeleteVectors" "$body" > /dev/null
 
@@ -406,14 +424,14 @@ cmd_vector_list() {
     return 1
   fi
 
-  local body='{"vectorBucketName":"'${bucket}'","indexName":"'${index}'"'
-  [[ -n "$max_results" ]]      && body+=',"maxResults":'${max_results}
-  [[ -n "$next_token" ]]       && body+=',"nextToken":"'${next_token}'"'
-  [[ -n "$return_data" ]]      && body+=',"returnData":'${return_data}
-  [[ -n "$return_metadata" ]]  && body+=',"returnMetadata":'${return_metadata}
-  [[ -n "$segment_count" ]]    && body+=',"segmentCount":'${segment_count}
-  [[ -n "$segment_index" ]]    && body+=',"segmentIndex":'${segment_index}
-  body+="}"
+  local body
+  body=$(jq -n --arg bucket "$bucket" --arg index "$index" '{vectorBucketName:$bucket,indexName:$index}')
+  [[ -n "$max_results" ]]      && body=$(echo "$body" | jq --argjson v "$max_results" '. + {maxResults: $v}')
+  [[ -n "$next_token" ]]       && body=$(echo "$body" | jq --arg v "$next_token" '. + {nextToken: $v}')
+  [[ -n "$return_data" ]]      && body=$(echo "$body" | jq '. + {returnData: true}')
+  [[ -n "$return_metadata" ]]  && body=$(echo "$body" | jq '. + {returnMetadata: true}')
+  [[ -n "$segment_count" ]]    && body=$(echo "$body" | jq --argjson v "$segment_count" '. + {segmentCount: $v}')
+  [[ -n "$segment_index" ]]    && body=$(echo "$body" | jq --argjson v "$segment_index" '. + {segmentIndex: $v}')
 
   local response
   response=$(api_call "POST" "/ListVectors" "$body")

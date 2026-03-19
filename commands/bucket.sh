@@ -104,7 +104,7 @@ cmd_bucket_create() {
   fi
 
   local body
-  body=$(printf '{"vectorBucketName":"%s"}' "$name")
+  body=$(jq -n --arg name "$name" '{"vectorBucketName": $name}')
 
   local response
   response=$(api_call "POST" "/CreateVectorBucket" "$body")
@@ -191,7 +191,7 @@ cmd_bucket_get() {
   fi
 
   local body
-  body=$(printf '{"vectorBucketName":"%s"}' "$name")
+  body=$(jq -n --arg name "$name" '{"vectorBucketName": $name}')
 
   local response
   response=$(api_call "POST" "/GetVectorBucket" "$body")
@@ -238,7 +238,7 @@ cmd_bucket_delete() {
   fi
 
   local body
-  body=$(printf '{"vectorBucketName":"%s"}' "$name")
+  body=$(jq -n --arg name "$name" '{"vectorBucketName": $name}')
 
   local response
   api_call "POST" "/DeleteVectorBucket" "$body" > /dev/null

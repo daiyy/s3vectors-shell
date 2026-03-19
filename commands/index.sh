@@ -122,7 +122,12 @@ cmd_index_create() {
   fi
 
   local body
-  body=$(printf '{"dataType":"float32","vectorBucketName":"%s","indexName":"%s","dimension":%s,"distanceMetric":"%s"}' "$bucket" "$name" "$dimension" "$metric")
+  body=$(jq -n \
+    --arg bucket "$bucket" \
+    --arg name "$name" \
+    --argjson dim "$dimension" \
+    --arg metric "$metric" \
+    '{"dataType":"float32","vectorBucketName":$bucket,"indexName":$name,"dimension":$dim,"distanceMetric":$metric}')
 
   local response
   response=$(api_call "POST" "/CreateIndex" "$body")
@@ -164,11 +169,11 @@ cmd_index_list() {
     return 1
   fi
 
-  local body='{"vectorBucketName":"'${bucket}'"'
-  [[ -n "$max_results" ]]      && body+=',"maxResults":'${max_results}
-  [[ -n "$next_token" ]]       && body+=',"nextToken":"'${next_token}'"'
-  [[ -n "$prefix" ]]           && body+=',"prefix":"'${prefix}'"'
-  body+="}"
+  local body
+  body=$(jq -n --arg bucket "$bucket" '{"vectorBucketName": $bucket}')
+  [[ -n "$max_results" ]]      && body=$(echo "$body" | jq --argjson v "$max_results" '. + {maxResults: $v}')
+  [[ -n "$next_token" ]]       && body=$(echo "$body" | jq --arg v "$next_token" '. + {nextToken: $v}')
+  [[ -n "$prefix" ]]           && body=$(echo "$body" | jq --arg v "$prefix" '. + {prefix: $v}')
 
   local response
   response=$(api_call "POST" "/ListIndexes" "$body")
@@ -224,7 +229,7 @@ cmd_index_get() {
   fi
 
   local body
-  body=$(printf '{"vectorBucketName":"%s","indexName":"%s"}' "$bucket" "$name")
+  body=$(jq -n --arg bucket "$bucket" --arg name "$name" '{"vectorBucketName":$bucket,"indexName":$name}')
 
   local response
   response=$(api_call "POST" "/GetIndex" "$body")
@@ -274,7 +279,7 @@ cmd_index_delete() {
   fi
 
   local body
-  body=$(printf '{"vectorBucketName":"%s","indexName":"%s"}' "$bucket" "$name")
+  body=$(jq -n --arg bucket "$bucket" --arg name "$name" '{"vectorBucketName":$bucket,"indexName":$name}')
 
   api_call "POST" "/DeleteIndex" "$body" > /dev/null
 

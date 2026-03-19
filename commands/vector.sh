@@ -252,8 +252,12 @@ cmd_vector_get() {
 	  return_data=true; shift 1
         elif [[ -n "$2" && "$2" == "true" ]]; then
 	  return_data=true; shift 2
-        elif [[ -n "$2" ]]; then
-	  return_data="$2"; shift 2
+        elif [[ -n "$2" && "$2" == "false" ]]; then
+	  shift 2
+	else
+          print_error "Unknown option: --return-data $2"
+          echo "Usage: s3v vector get --bucket <bucket-name> --index <index-name> --keys <keys> --return-data [true | false]" >&2
+	  return 1
 	fi
 	;;
       --return-metadata)
@@ -261,8 +265,12 @@ cmd_vector_get() {
 	  return_metadata=true; shift 1
         elif [[ -n "$2" && "$2" == "true" ]]; then
 	  return_metadata=true; shift 2
-        elif [[ -n "$2" ]]; then
-	  return_metadata="$2"; shift 2
+        elif [[ -n "$2" && "$2" == "false" ]]; then
+	  shift 2
+	else
+          print_error "Unknown option: --return-metadata $2"
+          echo "Usage: s3v vector get --bucket <bucket-name> --index <index-name> --keys <keys> --return-metadata [true | false]" >&2
+	  return 1
 	fi
 	;;
       --help|-h) show_vector_get_help; return 0 ;;
@@ -391,8 +399,12 @@ cmd_vector_list() {
 	  return_data=true; shift 1
         elif [[ -n "$2" && "$2" == "true" ]]; then
 	  return_data=true; shift 2
-        elif [[ -n "$2" ]]; then
-	  return_data="$2"; shift 2
+        elif [[ -n "$2" && "$2" == "false" ]]; then
+	  shift 2
+	else
+          print_error "Unknown option: --return-data $2"
+          echo "Usage: s3v vector list --bucket <bucket-name> --index <index-name> --return-data [true | false]" >&2
+	  return 1
 	fi
 	;;
       --return-metadata)
@@ -400,8 +412,12 @@ cmd_vector_list() {
 	  return_metadata=true; shift 1
         elif [[ -n "$2" && "$2" == "true" ]]; then
 	  return_metadata=true; shift 2
-        elif [[ -n "$2" ]]; then
-	  return_metadata="$2"; shift 2
+        elif [[ -n "$2" && "$2" == "false" ]]; then
+	  shift 2
+	else
+          print_error "Unknown option: --return-metadata $2"
+          echo "Usage: s3v vector list --bucket <bucket-name> --index <index-name> --return-metadata [true | false]" >&2
+	  return 1
 	fi
 	;;
       --segment-count) segment_count="$2"; shift 2 ;;

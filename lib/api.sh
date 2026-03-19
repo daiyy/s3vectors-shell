@@ -62,7 +62,22 @@ api_call() {
   fi
 
   if [[ -z "$aws_access_key_id" || -z "$aws_secret_access_key" ]]; then
-    print_error "Authentication failed. Please configure AWS credentials using 'aws configure'."
+    # Retreive IAM credentials from EC2 instance metadata by IMDSv2
+    local TOKEN=""
+    TOKEN=$(curl --connect-timeout 1 -X PUT "http://169.254.169.254/latest/api/token" -H "X-aws-ec2-metadata-token-ttl-seconds: 30" 2>/dev/null)
+    if [[ -z "$TOKEN" ]]; then
+      print_error "Authentication failed, Unable to get AWS credentials."
+      exit 2
+    fi
+    local INSTANCE_PROFILE=$(curl --connect-timeout 1 -H "X-aws-ec2-metadata-token: $TOKEN" "http://169.254.169.254/latest/meta-data/iam/security-credentials/" 2>/dev/null)
+    local INSTANCE_METADATA=$(curl --connect-timeout 1 -H "X-aws-ec2-metadata-token: $TOKEN" "http://169.254.169.254/latest/meta-data/iam/security-credentials/$INSTANCE_PROFILE" 2>/dev/null)
+    aws_access_key_id=$(echo "$INSTANCE_METADATA" | grep AccessKeyId | sed -e 's/  "AccessKeyId" : "//' -e 's/",$//')
+    aws_secret_access_key=$(echo "$INSTANCE_METADATA" | grep SecretAccessKey | sed -e 's/  "SecretAccessKey" : "//' -e 's/",$//')
+    aws_session_token=$(echo "$INSTANCE_METADATA" | grep Token | sed -e 's/  "Token" : "//' -e 's/",$//')
+  fi
+
+  if [[ -z "$aws_access_key_id" || -z "$aws_secret_access_key" ]]; then
+    print_error "Authentication failed, Unable to get AWS credentials."
     exit 2
   fi
 

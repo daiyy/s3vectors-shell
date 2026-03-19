@@ -25,10 +25,11 @@ s3v - S3 Vectors Shell Tools (v${S3V_VERSION})
 Usage: s3v <command> <action> [options]
 
 Commands:
-  bucket    Manage vector buckets (create, list, get, delete)
-  index     Manage vector indexes (create, list, get, delete)
-  vector    Manage vector data (put, get, delete, list)
-  query     Query vectors by similarity
+  bucket      Manage vector buckets (create, list, get, delete)
+  index       Manage vector indexes (create, list, get, delete)
+  vector      Manage vector data (put, get, delete, list)
+  query       Query vectors by similarity
+  check-deps  Check required dependencies (jq, curl, perl)
 
 Global Options:
   --region <region>    AWS region to use
@@ -67,6 +68,24 @@ case "$COMMAND" in
   --help|-h|help)
     show_help
     exit 0
+    ;;
+  check-deps)
+    local_ok=true
+    for cmd in jq curl perl; do
+      if command -v "$cmd" >/dev/null 2>&1; then
+        echo "✓ $cmd ($(command -v $cmd))"
+      else
+        echo "✗ $cmd not found"
+        local_ok=false
+      fi
+    done
+    if perl -MDigest::SHA -e '1' 2>/dev/null; then
+      echo "✓ perl Digest::SHA module"
+    else
+      echo "✗ perl Digest::SHA module not found"
+      local_ok=false
+    fi
+    $local_ok && exit 0 || exit 1
     ;;
   bucket)
     source "${SCRIPT_DIR}/commands/bucket.sh"

@@ -147,17 +147,7 @@ cmd_bucket_list() {
     fi
 
     echo "Vector Buckets:"
-    local i
-    for ((i = 0; i < count; i++)); do
-      local bucket_name bucket_arn creation_time
-      bucket_name=$(echo "$response" | jq -r ".vectorBuckets[$i].vectorBucketName")
-      bucket_arn=$(echo "$response" | jq -r ".vectorBuckets[$i].vectorBucketArn")
-      creation_time=$(echo "$response" | jq -r ".vectorBuckets[$i].creationTime // empty")
-
-      echo "  - ${bucket_name}"
-      [[ -n "$creation_time" ]] && echo "    Created: ${creation_time}"
-      [[ -n "$bucket_arn" ]]    && echo "    BucketArn: ${bucket_arn}"
-    done
+    echo "$response" | jq -r '.vectorBuckets[] | "  - \(.vectorBucketName)\n    Created: \(.creationTime // "N/A")\n    BucketArn: \(.vectorBucketArn // "N/A")"'
   fi
 }
 

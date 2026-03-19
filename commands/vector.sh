@@ -276,19 +276,7 @@ cmd_vector_get() {
     fi
 
     echo "Get ${count} Vectors:"
-    local i
-    for ((i = 0; i < count; i++)); do
-      local vec_key vec_data vec_metadata
-      vec_key=$(echo "$response" | jq -r ".vectors[$i].key // empty")
-      vec_data=$(echo "$response" | jq -r ".vectors[$i].data.float32 // empty")
-      vec_metadata=$(echo "$response" | jq -r ".vectors[$i].metadata // empty")
-
-      echo "Vector: ${vec_key}"
-      [[ -n "$vec_data" ]] && echo "  Data: ${vec_data}"
-      if [[ -n "$vec_metadata" && "$vec_metadata" != "null" ]]; then
-        echo "  Metadata: ${vec_metadata}"
-      fi
-    done
+    echo "$response" | jq -r '.vectors[] | "Vector: \(.key)" + (if .data.float32 then "\n  Data: \(.data.float32)" else "" end) + (if .metadata and .metadata != null then "\n  Metadata: \(.metadata)" else "" end)'
   fi
 }
 
@@ -390,12 +378,7 @@ cmd_vector_list() {
     fi
 
     echo "Vectors in '${index}':"
-    local i
-    for ((i = 0; i < count; i++)); do
-      local vec_key
-      vec_key=$(echo "$response" | jq -r ".vectors[$i].key")
-      echo "  - ${vec_key}"
-    done
+    echo "$response" | jq -r '.vectors[] | "  - \(.key)"'
   fi
 }
 

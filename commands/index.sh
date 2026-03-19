@@ -174,15 +174,7 @@ cmd_index_list() {
     fi
 
     echo "Vector Indexes in '${bucket}':"
-    local i
-    for ((i = 0; i < count; i++)); do
-      local index_name creation_time
-      index_name=$(echo "$response" | jq -r ".indexes[$i].indexName")
-      creation_time=$(echo "$response" | jq -r ".indexes[$i].creationTime // empty")
-
-      echo "  - ${index_name}"
-      [[ -n "$creation_time" ]] && echo "    Created: ${creation_time}"
-    done
+    echo "$response" | jq -r '.indexes[] | "  - \(.indexName)" + (if .creationTime then "\n    Created: \(.creationTime)" else "" end)'
   fi
 }
 

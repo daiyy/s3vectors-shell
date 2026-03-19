@@ -93,18 +93,6 @@ cmd_query() {
     fi
 
     echo "Query Results (${count} matches):"
-    local i
-    for ((i = 0; i < count; i++)); do
-      local vec_key vec_distance vec_metadata
-      vec_key=$(echo "$response" | jq -r ".vectors[$i].key")
-      vec_distance=$(echo "$response" | jq -r ".vectors[$i].distance")
-      vec_metadata=$(echo "$response" | jq -r ".vectors[$i].metadata // empty")
-
-      echo "  - Key: ${vec_key}"
-      echo "    Distance: ${vec_distance}"
-      if [[ -n "$vec_metadata" && "$vec_metadata" != "null" ]]; then
-        echo "    Metadata: ${vec_metadata}"
-      fi
-    done
+    echo "$response" | jq -r '.vectors[] | "  - Key: \(.key)\n    Distance: \(.distance)" + (if .metadata and .metadata != null then "\n    Metadata: \(.metadata)" else "" end)'
   fi
 }

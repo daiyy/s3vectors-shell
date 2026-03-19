@@ -153,7 +153,7 @@ api_call() {
   # 执行请求（通过 stdin 传递 body，避免在进程参数中暴露数据）
   local response
   if [[ -n "$body" ]]; then
-    response=$(printf '%s' "$body" | curl "${curl_args[@]}" --data @- 2>&1)
+    response=$(printf '%s' "$body" | curl "${curl_args[@]}" --data-binary @- 2>&1)
   else
     response=$(curl "${curl_args[@]}" 2>&1)
   fi

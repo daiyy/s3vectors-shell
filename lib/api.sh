@@ -71,9 +71,9 @@ api_call() {
     fi
     local INSTANCE_PROFILE=$(curl --connect-timeout 1 -H "X-aws-ec2-metadata-token: $TOKEN" "http://169.254.169.254/latest/meta-data/iam/security-credentials/" 2>/dev/null)
     local INSTANCE_METADATA=$(curl --connect-timeout 1 -H "X-aws-ec2-metadata-token: $TOKEN" "http://169.254.169.254/latest/meta-data/iam/security-credentials/$INSTANCE_PROFILE" 2>/dev/null)
-    aws_access_key_id=$(echo "$INSTANCE_METADATA" | grep AccessKeyId | sed -e 's/  "AccessKeyId" : "//' -e 's/",$//')
-    aws_secret_access_key=$(echo "$INSTANCE_METADATA" | grep SecretAccessKey | sed -e 's/  "SecretAccessKey" : "//' -e 's/",$//')
-    aws_session_token=$(echo "$INSTANCE_METADATA" | grep Token | sed -e 's/  "Token" : "//' -e 's/",$//')
+    aws_access_key_id=$(echo "$INSTANCE_METADATA" | jq -r '.AccessKeyId // empty')
+    aws_secret_access_key=$(echo "$INSTANCE_METADATA" | jq -r '.SecretAccessKey // empty')
+    aws_session_token=$(echo "$INSTANCE_METADATA" | jq -r '.Token // empty')
   fi
 
   if [[ -z "$aws_access_key_id" || -z "$aws_secret_access_key" ]]; then
@@ -101,13 +101,12 @@ api_call() {
   fi
 
   # Canonical Request
-  local canonical_request="${method}\n${path}\n\n${canonical_headers}\n\n${signed_headers}\n${content_hash}"
-  local canonical_request_hash
-  canonical_request_hash=$(printf "${canonical_request}" | openssl dgst -sha256 | sed 's/^.* //')
+  local canonical_request=$(printf '%s\n%s\n\n%s\n\n%s\n%s' "${method}" "${path}" "${canonical_headers}" "${signed_headers}" "${content_hash}")
+  local canonical_request_hash=$(printf "${canonical_request}" | openssl dgst -sha256 | sed 's/^.* //')
 
   # String to Sign
-  local credential_scope="${date_stamp}/${region}/${service}/aws4_request"
-  local string_to_sign="AWS4-HMAC-SHA256\n${date_time}\n${credential_scope}\n${canonical_request_hash}"
+  local credential_scope=$(printf '%s/%s/%s/aws4_request' "${date_stamp}" "${region}" "${service}")
+  local string_to_sign=$(printf 'AWS4-HMAC-SHA256\n%s\n%s\n%s' "${date_time}" "${credential_scope}" "${canonical_request_hash}")
 
   # Signing Key
   local date_key

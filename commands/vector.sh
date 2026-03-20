@@ -390,7 +390,7 @@ cmd_vector_list() {
           echo "Vectors in '${index}':"
           header_printed="true"
         fi
-        echo "$response" | jq -r '.vectors[] | "  - \(.key)"'
+        echo "$response" | jq -r '.vectors[] | "  - \(.key)" + (if .data.float32 then "\n    Data: \(.data.float32)" else "" end) + (if .metadata and .metadata != null then "\n    Metadata: \(.metadata)" else "" end)'
       fi
     fi
 

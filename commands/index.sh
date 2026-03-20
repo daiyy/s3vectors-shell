@@ -264,6 +264,8 @@ cmd_index_delete() {
   validate_required "s3v index delete --bucket <bucket-name> --name <index-name>" \
     "--bucket" "$bucket" "--name" "$name" || return 1
 
+  confirm_action "Delete vector index '${name}' from bucket '${bucket}'?" || { echo "Aborted."; return 1; }
+
   local body
   body=$(jq -n --arg bucket "$bucket" --arg name "$name" '{"vectorBucketName":$bucket,"indexName":$name}')
 

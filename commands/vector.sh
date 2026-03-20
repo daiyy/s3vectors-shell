@@ -302,6 +302,8 @@ cmd_vector_delete() {
   validate_required "s3v vector delete --bucket <bucket-name> --index <index-name> --keys <keys>" \
     "--bucket" "$bucket" "--index" "$index" "--keys" "$keys" || return 1
 
+  confirm_action "Delete vector(s) '${keys}' from index '${index}'?" || { echo "Aborted."; return 1; }
+
   local keys_array
   keys_array=$(echo "$keys" | jq -R 'split(",")')
 

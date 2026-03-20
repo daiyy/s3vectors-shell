@@ -6,6 +6,7 @@ S3V_REGION=""
 S3V_PROFILE=""
 S3V_OUTPUT="text"
 S3V_VERBOSE="false"
+S3V_YES="false"
 
 # parse_global_args(): 解析全局参数，将非全局参数收集到 S3V_REMAINING_ARGS
 parse_global_args() {
@@ -26,6 +27,10 @@ parse_global_args() {
         ;;
       --verbose)
         S3V_VERBOSE="true"
+        shift
+        ;;
+      --yes|-y)
+        S3V_YES="true"
         shift
         ;;
       --help)
@@ -122,6 +127,15 @@ validate_required() {
     fi
     shift 2
   done
+}
+
+confirm_action() {
+  local msg="$1"
+  if [[ "${S3V_YES:-false}" == "true" ]]; then return 0; fi
+  printf '%s [y/N] ' "$msg" >&2
+  local answer
+  read -r answer
+  [[ "$answer" =~ ^[Yy]$ ]]
 }
 
 check_deps() {

@@ -251,6 +251,8 @@ cmd_bucket_delete() {
   validate_required "s3v bucket delete --name <bucket-name>" \
     "--name" "$name" || return 1
 
+  confirm_action "Delete vector bucket '${name}'?" || { echo "Aborted."; return 1; }
+
   local body
   body=$(jq -n --arg name "$name" '{"vectorBucketName": $name}')
 

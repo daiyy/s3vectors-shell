@@ -131,11 +131,11 @@ api_call() {
 
   local authorization="AWS4-HMAC-SHA256 Credential=${aws_access_key_id}/${credential_scope}, SignedHeaders=${signed_headers}, Signature=${signature}"
 
-  # 构建 curl 参数
+  # 构建 curl 参数（通过 write-out 同时提取 http_code 和 x-amz-request-id）
   local curl_args=(
     --silent
     --show-error
-    --write-out "\n%{http_code}"
+    --write-out $'\n%{http_code}\n%header{x-amz-request-id}'
     --request "$method"
     --header "Content-Type: application/json"
     --header "Host: ${host}"
@@ -162,13 +162,16 @@ api_call() {
     exit 5
   fi
 
-  # 分离响应体和 HTTP 状态码
+  # 分离响应体、HTTP 状态码和 request-id
+  local request_id
+  request_id=$(echo "$response" | tail -n1)
   local http_code
-  http_code=$(echo "$response" | tail -n1)
+  http_code=$(echo "$response" | tail -n2 | head -n1)
   local response_body
-  response_body=$(echo "$response" | sed '$d')
+  response_body=$(echo "$response" | sed '$d' | sed '$d')
 
   print_verbose "Response status: ${http_code}"
+  [[ -n "$request_id" ]] && print_verbose "Request ID: ${request_id}"
 
   case "$http_code" in
     2[0-9][0-9])
@@ -177,18 +180,21 @@ api_call() {
       ;;
     401|403)
       print_error "Authentication failed. Please check your AWS credentials and permissions."
+      [[ -n "$request_id" ]] && print_error "Request ID: ${request_id}"
       exit 2
       ;;
     404)
       local error_message
       error_message=$(echo "$response_body" | jq -r '.message // .Message // .error // "Resource not found"' 2>/dev/null) || error_message="Resource not found"
       print_error "$error_message"
+      [[ -n "$request_id" ]] && print_error "Request ID: ${request_id}"
       exit 3
       ;;
     409)
       local error_message
       error_message=$(echo "$response_body" | jq -r '.message // .Message // .error // "Conflict"' 2>/dev/null) || error_message="Conflict"
       print_error "$error_message"
+      [[ -n "$request_id" ]] && print_error "Request ID: ${request_id}"
       exit 3
       ;;
     *)
@@ -197,6 +203,7 @@ api_call() {
       error_code=$(echo "$response_body" | jq -r '.code // .Code // .error // "UnknownError"' 2>/dev/null) || error_code="UnknownError"
       error_message=$(echo "$response_body" | jq -r '.message // .Message // .error_description // "An API error occurred"' 2>/dev/null) || error_message="An API error occurred"
       print_error "API error (${error_code}): ${error_message} [HTTP ${http_code}]"
+      [[ -n "$request_id" ]] && print_error "Request ID: ${request_id}"
       exit 4
       ;;
   esac

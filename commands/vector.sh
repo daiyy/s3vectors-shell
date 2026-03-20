@@ -12,6 +12,7 @@ Actions:
   get       Get a vector from an index
   delete    Delete vector(s) from an index
   list      List all vectors in an index
+  count     Count total vectors in an index
 
 Run 's3v vector <action> --help' for more information.
 EOF
@@ -406,6 +407,38 @@ cmd_vector_list() {
   fi
 }
 
+# cmd_vector_count(): 统计向量数量
+cmd_vector_count() {
+  local bucket="" index=""
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --bucket) bucket="$2"; shift 2 ;;
+      --index) index="$2"; shift 2 ;;
+      --help|-h) echo "Usage: s3v vector count --bucket <bucket-name> --index <index-name>"; echo; echo "Count total vectors in an index."; return 0 ;;
+      *) print_error "Unknown option: $1"; return 1 ;;
+    esac
+  done
+  validate_required "s3v vector count --bucket <bucket-name> --index <index-name>" "--bucket" "$bucket" "--index" "$index" || return 1
+
+  local total=0 next_token=""
+  while true; do
+    local body
+    body=$(jq -n --arg bucket "$bucket" --arg index "$index" '{vectorBucketName:$bucket,indexName:$index}')
+    [[ -n "$next_token" ]] && body=$(echo "$body" | jq --arg v "$next_token" '. + {nextToken: $v}')
+    local response
+    response=$(api_call "POST" "/ListVectors" "$body")
+    total=$(( total + $(echo "$response" | jq '.vectors | length') ))
+    next_token=$(echo "$response" | jq -r '.nextToken // empty')
+    [[ -z "$next_token" ]] && break
+  done
+
+  if [[ "$S3V_OUTPUT" == "json" ]]; then
+    jq -n --argjson count "$total" '{count: $count}'
+  else
+    echo "$total"
+  fi
+}
+
 # cmd_vector(): vector 子命令入口，解析 action 并路由
 cmd_vector() {
   if [[ $# -eq 0 ]] || [[ "$1" == "--help" ]] || [[ "$1" == "-h" ]]; then
@@ -422,6 +455,7 @@ cmd_vector() {
     get) cmd_vector_get "$@" ;;
     delete) cmd_vector_delete "$@" ;;
     list) cmd_vector_list "$@" ;;
+    count) cmd_vector_count "$@" ;;
     *)
       print_error "Unknown vector action: ${action}"
       echo "" >&2

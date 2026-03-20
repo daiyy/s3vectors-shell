@@ -11,6 +11,7 @@ Actions:
   list      List all vector buckets
   get       Get vector bucket details
   delete    Delete a vector bucket
+  count     Count total vector buckets
 
 Run 's3v bucket <action> --help' for more information.
 EOF
@@ -262,6 +263,31 @@ cmd_bucket_delete() {
   echo "Vector bucket '${name}' deleted successfully."
 }
 
+# cmd_bucket_count(): 统计向量桶数量
+cmd_bucket_count() {
+  if [[ "${1:-}" == "--help" || "${1:-}" == "-h" ]]; then
+    echo "Usage: s3v bucket count"; echo; echo "Count total vector buckets in the current account."
+    return 0
+  fi
+
+  local total=0 next_token=""
+  while true; do
+    local body='{}'
+    [[ -n "$next_token" ]] && body=$(echo "$body" | jq --arg v "$next_token" '. + {nextToken: $v}')
+    local response
+    response=$(api_call "POST" "/ListVectorBuckets" "$body")
+    total=$(( total + $(echo "$response" | jq '.vectorBuckets | length') ))
+    next_token=$(echo "$response" | jq -r '.nextToken // empty')
+    [[ -z "$next_token" ]] && break
+  done
+
+  if [[ "$S3V_OUTPUT" == "json" ]]; then
+    jq -n --argjson count "$total" '{count: $count}'
+  else
+    echo "$total"
+  fi
+}
+
 # cmd_bucket(): bucket 子命令入口，解析 action 并路由
 cmd_bucket() {
   if [[ $# -eq 0 ]] || [[ "$1" == "--help" ]] || [[ "$1" == "-h" ]]; then
@@ -284,6 +310,9 @@ cmd_bucket() {
       ;;
     delete)
       cmd_bucket_delete "$@"
+      ;;
+    count)
+      cmd_bucket_count "$@"
       ;;
     *)
       print_error "Unknown bucket action: ${action}"

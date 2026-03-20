@@ -140,5 +140,11 @@ check_deps() {
       echo "✗ perl Digest::SHA module not found"
       ok=false
     fi
+    if curl --write-out '%header{content-type}' --silent --output /dev/null https://example.com > /dev/null 2>&1; then
+      echo "✓ curl %header{} support ($(curl --version | head -1 | awk '{print $2}'))"
+    else
+      echo "✗ curl %header{} not supported (requires 7.84+), current: $(curl --version | head -1 | awk '{print $2}')"
+      ok=false
+    fi
     $ok && exit 0 || exit 1
 }

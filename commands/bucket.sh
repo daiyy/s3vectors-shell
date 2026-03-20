@@ -38,8 +38,11 @@ Usage: s3v bucket list
 
 List all vector buckets in the current account.
 
-Parameters:
-  None
+Optional Parameters:
+  --max-results <max-results>    The maximum number of items to be returned in the response
+  --next-token <next-token>      The previous pagination token
+  --prefix <prefix>              Limits the response to vector buckets that begin with the specified prefix
+  --all                          Automatically paginate through all results (mutually exclusive with --next-token)
 
 Example:
   s3v bucket list
@@ -118,12 +121,15 @@ cmd_bucket_create() {
 
 # cmd_bucket_list(): 列出所有向量桶
 cmd_bucket_list() {
+  local max_results="" next_token="" prefix="" fetch_all="false"
+
   while [[ $# -gt 0 ]]; do
     case "$1" in
-      --help|-h)
-        show_bucket_list_help
-        return 0
-        ;;
+      --max-results) max_results="$2"; shift 2 ;;
+      --next-token) next_token="$2"; shift 2 ;;
+      --prefix) prefix="$2"; shift 2 ;;
+      --all) fetch_all="true"; shift ;;
+      --help|-h) show_bucket_list_help; return 0 ;;
       *)
         print_error "Unknown option: $1"
         show_bucket_list_help >&2
@@ -132,22 +138,46 @@ cmd_bucket_list() {
     esac
   done
 
-  local response
-  response=$(api_call "POST" "/ListVectorBuckets")
+  if [[ "$fetch_all" == "true" && -n "$next_token" ]]; then
+    print_error "--all and --next-token are mutually exclusive."
+    return 1
+  fi
 
-  if [[ "$S3V_OUTPUT" == "json" ]]; then
-    format_output "$response"
-  else
-    local count
-    count=$(echo "$response" | jq -r '.vectorBuckets | length')
+  local header_printed="false"
 
-    if [[ "$count" -eq 0 ]]; then
-      echo "No vector buckets found."
-      return 0
+  while true; do
+    local body='{}'
+    [[ -n "$max_results" ]] && body=$(echo "$body" | jq --argjson v "$max_results" '. + {maxResults: $v}')
+    [[ -n "$next_token" ]]  && body=$(echo "$body" | jq --arg v "$next_token" '. + {nextToken: $v}')
+    [[ -n "$prefix" ]]      && body=$(echo "$body" | jq --arg v "$prefix" '. + {prefix: $v}')
+
+    local response
+    response=$(api_call "POST" "/ListVectorBuckets" "$body")
+
+    if [[ "$S3V_OUTPUT" == "json" ]]; then
+      echo "$response" | jq '.vectorBuckets // []' | jq '.[]'
+    else
+      local count
+      count=$(echo "$response" | jq '.vectorBuckets | length')
+      if [[ "$count" -gt 0 ]]; then
+        if [[ "$header_printed" == "false" ]]; then
+          echo "Vector Buckets:"
+          header_printed="true"
+        fi
+        echo "$response" | jq -r '.vectorBuckets[] | "  - \(.vectorBucketName)\n    Created: \(.creationTime // "N/A")\n    BucketArn: \(.vectorBucketArn // "N/A")"'
+      fi
     fi
 
-    echo "Vector Buckets:"
-    echo "$response" | jq -r '.vectorBuckets[] | "  - \(.vectorBucketName)\n    Created: \(.creationTime // "N/A")\n    BucketArn: \(.vectorBucketArn // "N/A")"'
+    if [[ "$fetch_all" == "true" ]]; then
+      next_token=$(echo "$response" | jq -r '.nextToken // empty')
+      [[ -z "$next_token" ]] && break
+    else
+      break
+    fi
+  done
+
+  if [[ "$header_printed" == "false" && "$S3V_OUTPUT" != "json" ]]; then
+    echo "No vector buckets found."
   fi
 }
 

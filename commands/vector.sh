@@ -10,7 +10,7 @@ Actions:
   put       Put a vector into an index
   put-batch Put vectors batch into an index
   get       Get a vector from an index
-  delete    Delete a vector from an index
+  delete    Delete vector(s) from an index
   list      List all vectors in an index
 
 Run 's3v vector <action> --help' for more information.
@@ -90,7 +90,7 @@ show_vector_delete_help() {
   cat <<EOF
 Usage: s3v vector delete --bucket <bucket-name> --index <index-name> --key <key>
 
-Delete a vector from an index.
+Delete vector(s) from an index.
 
 Parameters:
   --bucket <bucket-name>    Name of the vector bucket (required)

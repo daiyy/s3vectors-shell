@@ -121,6 +121,7 @@ Optional Parameters:
                                    Minimum value of 1. Maximum value of 16.
   --segment-index <seg-index>    Index of the segment for current request of parallel ListVectors operation
                                    Minimum value of 0. Maximum value of 15
+  --all                          Automatically paginate through all results (mutually exclusive with --next-token)
 
 Example:
   s3v vector list --bucket my-bucket --index my-index
@@ -320,7 +321,7 @@ cmd_vector_delete() {
 cmd_vector_list() {
   local bucket="" index="" _r
   # optional
-  local max_results="" next_token="" return_data="" return_metadata="" segment_count="" segment_index=""
+  local max_results="" next_token="" return_data="" return_metadata="" segment_count="" segment_index="" fetch_all="false"
 
   while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -342,6 +343,7 @@ cmd_vector_list() {
         ;;
       --segment-count) segment_count="$2"; shift 2 ;;
       --segment-index) segment_index="$2"; shift 2 ;;
+      --all) fetch_all="true"; shift ;;
       --help|-h) show_vector_list_help; return 0 ;;
       *)
         print_error "Unknown option: $1"
@@ -354,31 +356,51 @@ cmd_vector_list() {
   validate_required "s3v vector list --bucket <bucket-name> --index <index-name>" \
     "--bucket" "$bucket" "--index" "$index" || return 1
 
-  local body
-  body=$(jq -n --arg bucket "$bucket" --arg index "$index" '{vectorBucketName:$bucket,indexName:$index}')
-  [[ -n "$max_results" ]]      && body=$(echo "$body" | jq --argjson v "$max_results" '. + {maxResults: $v}')
-  [[ -n "$next_token" ]]       && body=$(echo "$body" | jq --arg v "$next_token" '. + {nextToken: $v}')
-  [[ -n "$return_data" ]]      && body=$(echo "$body" | jq '. + {returnData: true}')
-  [[ -n "$return_metadata" ]]  && body=$(echo "$body" | jq '. + {returnMetadata: true}')
-  [[ -n "$segment_count" ]]    && body=$(echo "$body" | jq --argjson v "$segment_count" '. + {segmentCount: $v}')
-  [[ -n "$segment_index" ]]    && body=$(echo "$body" | jq --argjson v "$segment_index" '. + {segmentIndex: $v}')
+  if [[ "$fetch_all" == "true" && -n "$next_token" ]]; then
+    print_error "--all and --next-token are mutually exclusive."
+    return 1
+  fi
 
-  local response
-  response=$(api_call "POST" "/ListVectors" "$body")
+  local header_printed="false"
 
-  if [[ "$S3V_OUTPUT" == "json" ]]; then
-    format_output "$response"
-  else
-    local count
-    count=$(echo "$response" | jq -r '.vectors | length')
+  while true; do
+    local body
+    body=$(jq -n --arg bucket "$bucket" --arg index "$index" '{vectorBucketName:$bucket,indexName:$index}')
+    [[ -n "$max_results" ]]     && body=$(echo "$body" | jq --argjson v "$max_results" '. + {maxResults: $v}')
+    [[ -n "$next_token" ]]      && body=$(echo "$body" | jq --arg v "$next_token" '. + {nextToken: $v}')
+    [[ -n "$return_data" ]]     && body=$(echo "$body" | jq '. + {returnData: true}')
+    [[ -n "$return_metadata" ]] && body=$(echo "$body" | jq '. + {returnMetadata: true}')
+    [[ -n "$segment_count" ]]   && body=$(echo "$body" | jq --argjson v "$segment_count" '. + {segmentCount: $v}')
+    [[ -n "$segment_index" ]]   && body=$(echo "$body" | jq --argjson v "$segment_index" '. + {segmentIndex: $v}')
 
-    if [[ "$count" -eq 0 ]]; then
-      echo "No vectors found in index '${index}'."
-      return 0
+    local response
+    response=$(api_call "POST" "/ListVectors" "$body")
+
+    # 逐页输出
+    if [[ "$S3V_OUTPUT" == "json" ]]; then
+      echo "$response" | jq '.vectors // []' | jq '.[]'
+    else
+      local count
+      count=$(echo "$response" | jq '.vectors | length')
+      if [[ "$count" -gt 0 ]]; then
+        if [[ "$header_printed" == "false" ]]; then
+          echo "Vectors in '${index}':"
+          header_printed="true"
+        fi
+        echo "$response" | jq -r '.vectors[] | "  - \(.key)"'
+      fi
     fi
 
-    echo "Vectors in '${index}':"
-    echo "$response" | jq -r '.vectors[] | "  - \(.key)"'
+    if [[ "$fetch_all" == "true" ]]; then
+      next_token=$(echo "$response" | jq -r '.nextToken // empty')
+      [[ -z "$next_token" ]] && break
+    else
+      break
+    fi
+  done
+
+  if [[ "$header_printed" == "false" && "$S3V_OUTPUT" != "json" ]]; then
+    echo "No vectors found in index '${index}'."
   fi
 }
 

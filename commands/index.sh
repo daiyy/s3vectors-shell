@@ -47,6 +47,7 @@ Optional Parameters:
   --max-results <max-results>    The maximum number of items to be returned in the response
   --next-token <next-token>      The previous pagination token
   --prefix <prefix>              Limits the response to vector indexes that begin with the specified prefix
+  --all                          Automatically paginate through all results (mutually exclusive with --next-token)
 
 Example:
   s3v index list --bucket my-bucket
@@ -133,7 +134,7 @@ cmd_index_create() {
 cmd_index_list() {
   local bucket=""
   # optional
-  local max_results="" next_token="" prefix=""
+  local max_results="" next_token="" prefix="" fetch_all="false"
 
   while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -141,6 +142,7 @@ cmd_index_list() {
       --max-results) max_results="$2"; shift 2 ;;
       --next-token) next_token="$2"; shift 2 ;;
       --prefix) prefix="$2"; shift 2 ;;
+      --all) fetch_all="true"; shift ;;
       --help|-h) show_index_list_help; return 0 ;;
       *)
         print_error "Unknown option: $1"
@@ -153,28 +155,48 @@ cmd_index_list() {
   validate_required "s3v index list --bucket <bucket-name>" \
     "--bucket" "$bucket" || return 1
 
-  local body
-  body=$(jq -n --arg bucket "$bucket" '{"vectorBucketName": $bucket}')
-  [[ -n "$max_results" ]]      && body=$(echo "$body" | jq --argjson v "$max_results" '. + {maxResults: $v}')
-  [[ -n "$next_token" ]]       && body=$(echo "$body" | jq --arg v "$next_token" '. + {nextToken: $v}')
-  [[ -n "$prefix" ]]           && body=$(echo "$body" | jq --arg v "$prefix" '. + {prefix: $v}')
+  if [[ "$fetch_all" == "true" && -n "$next_token" ]]; then
+    print_error "--all and --next-token are mutually exclusive."
+    return 1
+  fi
 
-  local response
-  response=$(api_call "POST" "/ListIndexes" "$body")
+  local header_printed="false"
 
-  if [[ "$S3V_OUTPUT" == "json" ]]; then
-    format_output "$response"
-  else
-    local count
-    count=$(echo "$response" | jq -r '.indexes | length')
+  while true; do
+    local body
+    body=$(jq -n --arg bucket "$bucket" '{"vectorBucketName": $bucket}')
+    [[ -n "$max_results" ]] && body=$(echo "$body" | jq --argjson v "$max_results" '. + {maxResults: $v}')
+    [[ -n "$next_token" ]]  && body=$(echo "$body" | jq --arg v "$next_token" '. + {nextToken: $v}')
+    [[ -n "$prefix" ]]      && body=$(echo "$body" | jq --arg v "$prefix" '. + {prefix: $v}')
 
-    if [[ "$count" -eq 0 ]]; then
-      echo "No vector indexes found in bucket '${bucket}'."
-      return 0
+    local response
+    response=$(api_call "POST" "/ListIndexes" "$body")
+
+    # 逐页输出
+    if [[ "$S3V_OUTPUT" == "json" ]]; then
+      echo "$response" | jq '.indexes // []' | jq '.[]'
+    else
+      local count
+      count=$(echo "$response" | jq '.indexes | length')
+      if [[ "$count" -gt 0 ]]; then
+        if [[ "$header_printed" == "false" ]]; then
+          echo "Vector Indexes in '${bucket}':"
+          header_printed="true"
+        fi
+        echo "$response" | jq -r '.indexes[] | "  - \(.indexName)" + (if .creationTime then "\n    Created: \(.creationTime)" else "" end)'
+      fi
     fi
 
-    echo "Vector Indexes in '${bucket}':"
-    echo "$response" | jq -r '.indexes[] | "  - \(.indexName)" + (if .creationTime then "\n    Created: \(.creationTime)" else "" end)'
+    if [[ "$fetch_all" == "true" ]]; then
+      next_token=$(echo "$response" | jq -r '.nextToken // empty')
+      [[ -z "$next_token" ]] && break
+    else
+      break
+    fi
+  done
+
+  if [[ "$header_printed" == "false" && "$S3V_OUTPUT" != "json" ]]; then
+    echo "No vector indexes found in bucket '${bucket}'."
   fi
 }
 
